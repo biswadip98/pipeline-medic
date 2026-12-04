@@ -3,11 +3,11 @@
 **Current milestone:** M2 Agent core (CLI): model provider switch, read-only MCP tools + secret redaction, RAG, LangGraph flow
 
 ## First steps
-- M2-1 Model provider switch, starting with the offline mock (D12)
-- M2-2 Secret redaction, with tests
-- M2-3 Read-only MCP tools to read a failed run's logs and files
-- M2-4 First runbooks and RAG search on pgvector
-- M2-5 LangGraph flow: gather evidence, match a runbook, propose or escalate
+- M2-2 Model provider switch, starting with the offline mock (D12)
+- M2-3 Secret redaction, with tests
+- M2-4 Read-only MCP tools to read a failed run's logs and files (through the D20 allowlist)
+- M2-5 RAG search over `runbooks/` on pgvector
+- M2-6 LangGraph flow: gather evidence, match a runbook, propose or escalate
 
 ## Done
 - M0 Setup + memory system
@@ -22,6 +22,7 @@
 - M1-3 All 10 scenarios injected on GitHub and verified (`docs/chaos-results.md`)
   - `shoplite` CI jobs are named `catalog-ci`, `orders-ci`, `storefront-ci`
 - M1 Target platform: 3 microservices + GitHub Actions CI + Chaos Lab (10 failures)
+- M2-1 Runbooks RB-001 to RB-008 (`runbooks/`); none for flaky tests or workflow errors
 
 ## Next
 - M3 Vertical slice: ONE failure fixed end to end through the API
