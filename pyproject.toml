@@ -3,17 +3,18 @@
 name = "pipeline-medic"
 version = "0.0.0"
 requires-python = "==3.12.*"
-dependencies = ["chaos-lab", "mcp-server"]
+dependencies = ["agent", "chaos-lab", "mcp-server"]
 
 [tool.uv]
 package = false
 
 [tool.uv.workspace]
-members = ["chaos-lab", "mcp_server"]
+members = ["agent", "chaos-lab", "mcp_server"]
 
 [tool.uv.sources]
+agent = { workspace = true }
 chaos-lab = { workspace = true }
 mcp-server = { workspace = true }
 
 [tool.pytest.ini_options]
-testpaths = ["chaos-lab/tests", "mcp_server/tests"]
+testpaths = ["chaos-lab/tests", "mcp_server/tests", "agent/tests"]

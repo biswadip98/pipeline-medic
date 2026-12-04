@@ -20,3 +20,4 @@
 - **D18** Chaos branch names contain the scenario id, so the agent and evals must not use branch names as evidence. Reason: it would give away the answer.
 - **D19** Chaos branches are named `chaos/run-<random>` (replaces D18). Reason: branch names can no longer give away the answer.
 - **D20** The agent and the RAG index may read only the `shoplite` repo and `runbooks/`, never `docs/` or `chaos-lab/`. Enforced in code by an allowlist (`mcp_server/src/mcp_server/access.py`), not only in prompts. Reason: those folders contain the answer key.
+- **D21** Models answer only as a validated `Proposal`; one retry, then escalate. OpenRouter is limited to free models. A proposal with no runbook must escalate and an escalation carries no fix. Reason: bad model output can never become an action or a bill.
