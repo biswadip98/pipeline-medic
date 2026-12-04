@@ -5,6 +5,9 @@
 *.pem
 *.key
 
+# Downloaded models
+.cache/
+
 # Audit logs
 logs/
 
