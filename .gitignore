@@ -5,6 +5,9 @@
 *.pem
 *.key
 
+# Audit logs
+logs/
+
 # Python
 __pycache__/
 *.py[cod]

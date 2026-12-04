@@ -32,6 +32,7 @@ class Allowlist:
             raise AccessDenied(f"shoplite must be outside {project}: {shoplite}")
         if runbooks.resolve() != runbooks:
             raise AccessDenied(f"{runbooks} must not be a link to another folder")
+        self.shoplite = shoplite
         self.roots = (shoplite, runbooks)
 
     @classmethod
