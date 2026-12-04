@@ -3,11 +3,10 @@
 **Current milestone:** M1 Target platform: 3 microservices + GitHub Actions CI + Chaos Lab (10 failures)
 
 ## First steps
-1. Agree the 3 services: names, what each does, language.
-2. Decide where the CI workflows live and how Chaos Lab breaks them safely.
-3. Build the first service with tests, and make `make test` install its dependencies.
-4. Add GitHub Actions CI for that service and get it green.
-5. List the 10 failures, then add the other 2 services.
+- M1-0 Prep
+- M1-1 `shoplite` repo green
+- M1-2 Chaos Lab CLI + 10 scenarios
+- M1-3 Inject all 10 and verify
 
 ## Done
 - M0 Setup + memory system
