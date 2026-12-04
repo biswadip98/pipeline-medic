@@ -5,6 +5,7 @@ requires-python = "==3.12.*"
 [manifest]
 members = [
     "chaos-lab",
+    "mcp-server",
     "pipeline-medic",
 ]
 
@@ -20,15 +21,24 @@ dependencies = [
 requires-dist = [{ name = "pyyaml", specifier = ">=6" }]
 
 [[package]]
+name = "mcp-server"
+version = "0.1.0"
+source = { editable = "mcp_server" }
+
+[[package]]
 name = "pipeline-medic"
 version = "0.0.0"
 source = { virtual = "." }
 dependencies = [
     { name = "chaos-lab" },
+    { name = "mcp-server" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "chaos-lab", editable = "chaos-lab" }]
+requires-dist = [
+    { name = "chaos-lab", editable = "chaos-lab" },
+    { name = "mcp-server", editable = "mcp_server" },
+]
 
 [[package]]
 name = "pyyaml"

@@ -1,9 +1,13 @@
 # State
 
-**Current milestone:** M1 Target platform: 3 microservices + GitHub Actions CI + Chaos Lab (10 failures)
+**Current milestone:** M2 Agent core (CLI): model provider switch, read-only MCP tools + secret redaction, RAG, LangGraph flow
 
 ## First steps
-- M1-3 Inject all 10 and verify
+- M2-1 Model provider switch, starting with the offline mock (D12)
+- M2-2 Secret redaction, with tests
+- M2-3 Read-only MCP tools to read a failed run's logs and files
+- M2-4 First runbooks and RAG search on pgvector
+- M2-5 LangGraph flow: gather evidence, match a runbook, propose or escalate
 
 ## Done
 - M0 Setup + memory system
@@ -14,10 +18,12 @@
 - M1-0 Prep
 - M1-1 `shoplite` repo green
 - M1-2 Chaos Lab CLI + 10 scenarios (`chaos-lab/`), CI workflow, `ship-it` skill
-  - Scenarios checked locally only; none injected on GitHub yet
+  - Chaos branches are named `chaos/run-<random>` (D19)
+- M1-3 All 10 scenarios injected on GitHub and verified (`docs/chaos-results.md`)
+  - `shoplite` CI jobs are named `catalog-ci`, `orders-ci`, `storefront-ci`
+- M1 Target platform: 3 microservices + GitHub Actions CI + Chaos Lab (10 failures)
 
 ## Next
-- M2 Agent core (CLI): model provider switch, read-only MCP tools + secret redaction, RAG, LangGraph flow
 - M3 Vertical slice: ONE failure fixed end to end through the API
 - M4 Dashboard (Next.js) + GitHub login + RBAC
 - M5 Execution + verification: PR, merge, re-run CI, audit log, mem0 writes on green
