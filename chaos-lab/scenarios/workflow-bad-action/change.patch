@@ -1,0 +1,26 @@
+diff --git a/.github/workflows/catalog.yml b/.github/workflows/catalog.yml
+index 470e922..2304de9 100644
+--- a/.github/workflows/catalog.yml
++++ b/.github/workflows/catalog.yml
+@@ -22,7 +22,7 @@ jobs:
+       - name: Check out code
+         uses: actions/checkout@v7
+       - name: Set up uv and Python 3.12
+-        uses: astral-sh/setup-uv@v10.4.2
++        uses: astral-sh/setup-uv@v10
+         with:
+           python-version: "3.12"
+       - name: Install dependencies
+diff --git a/services/catalog/app/main.py b/services/catalog/app/main.py
+index 869aa65..ce1ffd7 100644
+--- a/services/catalog/app/main.py
++++ b/services/catalog/app/main.py
+@@ -9,7 +9,7 @@ class Product(BaseModel):
+ 
+ 
+ PRODUCTS = [
+-    Product(id=1, name="Coffee mug", price_cents=1200),
++    Product(id=1, name="Coffee mug", price_cents=1250),
+     Product(id=2, name="Notebook", price_cents=650),
+     Product(id=3, name="Sticker pack", price_cents=400),
+ ]

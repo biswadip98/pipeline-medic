@@ -1,0 +1,5 @@
+id: docker-bad-base
+title: Typo in the Docker base image tag
+service: catalog
+expected_failing_step: Build Docker image
+runbook: RB-005

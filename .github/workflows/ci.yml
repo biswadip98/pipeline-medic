@@ -1,0 +1,33 @@
+name: ci
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+      # The Chaos Lab tests check every patch against shoplite's real main branch
+      - name: Check out shoplite
+        uses: actions/checkout@v7
+        with:
+          repository: biswadip98/shoplite
+          ref: main
+          path: shoplite
+          persist-credentials: false
+      # Moved out of the workspace so lint and tests only look at this repo
+      - name: Move shoplite out of the workspace
+        run: mv shoplite "$RUNNER_TEMP/shoplite"
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.2
+      - name: Lint
+        run: make lint
+      - name: Test
+        run: make test
+        env:
+          SHOPLITE_DIR: ${{ runner.temp }}/shoplite

@@ -1,0 +1,12 @@
+diff --git a/services/storefront/package.json b/services/storefront/package.json
+index 516b3dd..7cf0ccc 100644
+--- a/services/storefront/package.json
++++ b/services/storefront/package.json
+@@ -13,6 +13,7 @@
+     "test": "vitest run"
+   },
+   "dependencies": {
++    "cors": "^2.8.5",
+     "express": "^5.3.0"
+   },
+   "devDependencies": {

@@ -15,3 +15,6 @@
 - **D13** Target platform is a separate repo "shoplite": catalog (Python FastAPI), orders (Python FastAPI), storefront (Node + TypeScript). Reason: workflows must be at repo root; keeps fix PRs away from PipelineMedic code.
 - **D14** Chaos Lab lives in pipeline-medic (`chaos-lab/`), never in shoplite. Reason: the agent must not be able to read the failure scenarios.
 - **D15** 10 failures: 8 with a runbook, 2 without (flaky test, broken workflow YAML). Reason: to test escalation and the no-edit-workflows guardrail.
+- **D16** The broken-workflow scenario uses a non-existent action version (replaces "broken workflow YAML" in D15). Reason: the run still starts and leaves a log for the agent to read.
+- **D17** Chaos Lab tests apply patches to the real shoplite `main`; CI checks it out. Reason: catches patches that go stale.
+- **D18** Chaos branch names contain the scenario id, so the agent and evals must not use branch names as evidence. Reason: it would give away the answer.

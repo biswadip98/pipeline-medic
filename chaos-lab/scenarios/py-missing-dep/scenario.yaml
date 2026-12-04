@@ -1,0 +1,5 @@
+id: py-missing-dep
+title: Import of a package that is not a dependency
+service: catalog
+expected_failing_step: Test with pytest
+runbook: RB-001
