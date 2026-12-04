@@ -1,0 +1,5 @@
+id: py-dep-conflict
+title: Version pins that cannot be satisfied together
+service: orders
+expected_failing_step: Install dependencies
+runbook: RB-004

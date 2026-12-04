@@ -3,9 +3,6 @@
 **Current milestone:** M1 Target platform: 3 microservices + GitHub Actions CI + Chaos Lab (10 failures)
 
 ## First steps
-- M1-0 Prep
-- M1-1 `shoplite` repo green
-- M1-2 Chaos Lab CLI + 10 scenarios
 - M1-3 Inject all 10 and verify
 
 ## Done
@@ -14,6 +11,10 @@
   - Folder skeleton
   - `.gitignore`, `.env.example`, `Makefile`, pre-commit config
   - `milestone-report` skill
+- M1-0 Prep
+- M1-1 `shoplite` repo green
+- M1-2 Chaos Lab CLI + 10 scenarios (`chaos-lab/`), CI workflow, `ship-it` skill
+  - Scenarios checked locally only; none injected on GitHub yet
 
 ## Next
 - M2 Agent core (CLI): model provider switch, read-only MCP tools + secret redaction, RAG, LangGraph flow

@@ -1,0 +1,5 @@
+id: missing-env
+title: Code needs an environment variable that CI does not set
+service: orders
+expected_failing_step: Test with pytest
+runbook: RB-006

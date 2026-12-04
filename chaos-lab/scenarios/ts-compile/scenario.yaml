@@ -1,0 +1,5 @@
+id: ts-compile
+title: TypeScript type error
+service: storefront
+expected_failing_step: Lint with eslint and type-check
+runbook: RB-008

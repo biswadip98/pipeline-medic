@@ -1,0 +1,5 @@
+id: npm-lock-drift
+title: package.json changed without updating the lockfile
+service: storefront
+expected_failing_step: Install dependencies
+runbook: RB-007

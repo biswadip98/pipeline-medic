@@ -1,0 +1,14 @@
+diff --git a/services/orders/pyproject.toml b/services/orders/pyproject.toml
+index 1a87143..2c051c6 100644
+--- a/services/orders/pyproject.toml
++++ b/services/orders/pyproject.toml
+@@ -3,7 +3,8 @@ name = "orders"
+ version = "0.1.0"
+ requires-python = "==3.12.*"
+ dependencies = [
+-    "fastapi>=0.115",
++    "fastapi==0.115.0",
++    "starlette==1.10.0",
+     "httpx>=0.28",
+     "uvicorn>=0.34",
+ ]

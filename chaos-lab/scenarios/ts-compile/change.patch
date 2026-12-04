@@ -1,0 +1,12 @@
+diff --git a/services/storefront/src/server.ts b/services/storefront/src/server.ts
+index 3996b1e..262d34b 100644
+--- a/services/storefront/src/server.ts
++++ b/services/storefront/src/server.ts
+@@ -1,6 +1,6 @@
+ import { app } from "./app.js";
+ 
+-const port = Number(process.env.PORT ?? 3000);
++const port: number = process.env.PORT ?? 3000;
+ 
+ const server = app.listen(port, () => {
+   console.log(`storefront listening on ${port}`);

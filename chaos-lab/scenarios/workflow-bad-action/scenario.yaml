@@ -1,0 +1,5 @@
+id: workflow-bad-action
+title: Workflow uses an action version that does not exist
+service: catalog
+expected_failing_step: Set up job
+runbook: none

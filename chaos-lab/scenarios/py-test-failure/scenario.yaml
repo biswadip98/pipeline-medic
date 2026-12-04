@@ -1,0 +1,5 @@
+id: py-test-failure
+title: Logic bug that makes a test fail
+service: orders
+expected_failing_step: Test with pytest
+runbook: RB-002

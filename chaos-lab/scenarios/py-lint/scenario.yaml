@@ -1,0 +1,5 @@
+id: py-lint
+title: Unused import rejected by ruff
+service: catalog
+expected_failing_step: Lint with ruff
+runbook: RB-003
