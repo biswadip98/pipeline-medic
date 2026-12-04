@@ -3,10 +3,10 @@ PYTHON := 3.12
 RUFF := uvx ruff@0.17.6
 
 .DEFAULT_GOAL := help
-.PHONY: help lint test
+.PHONY: help lint test db-up db-down index retrieval
 
 help: ## Show available commands
-	@grep -E '^[a-z-]+:.*## ' Makefile | awk -F':.*## ' '{printf "  %-6s %s\n", $$1, $$2}'
+	@grep -E '^[a-z-]+:.*## ' Makefile | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
 
 lint: ## Check Python code and formatting with ruff
 	$(RUFF) check --target-version py312 .
@@ -23,3 +23,15 @@ test: ## Run Python tests with pytest
 	else \
 		uvx --python $(PYTHON) pytest; \
 	fi
+
+db-up: ## Start the local Postgres with pgvector
+	docker compose up -d --wait db
+
+db-down: ## Stop it (the data is kept)
+	docker compose down
+
+index: db-up ## Load runbooks/ into the database
+	uv run python -m agent.rag index
+
+retrieval: db-up ## Test runbook search with the real model and database
+	uv run --python $(PYTHON) --all-packages --with pytest pytest -m retrieval -s agent/tests/test_retrieval.py

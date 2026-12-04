@@ -33,6 +33,7 @@ class Allowlist:
         if runbooks.resolve() != runbooks:
             raise AccessDenied(f"{runbooks} must not be a link to another folder")
         self.shoplite = shoplite
+        self.runbooks = runbooks
         self.roots = (shoplite, runbooks)
 
     @classmethod

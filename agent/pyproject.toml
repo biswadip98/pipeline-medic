@@ -2,7 +2,17 @@
 name = "agent"
 version = "0.1.0"
 requires-python = "==3.12.*"
-dependencies = ["httpx>=0.28", "pydantic>=2.9", "python-dotenv>=1"]
+dependencies = [
+    "fastembed>=0.9",
+    "httpx>=0.28",
+    "mcp-server",
+    "psycopg[binary]>=3.2",
+    "pydantic>=2.9",
+    "python-dotenv>=1",
+]
+
+[tool.uv.sources]
+mcp-server = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

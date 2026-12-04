@@ -1,0 +1,220 @@
+﻿2026-12-04T04:41:23.1393490Z Current runner version: '2.338.2'
+2026-12-04T04:41:23.1412759Z ##[group]Runner Image Provisioner
+2026-12-04T04:41:23.1413419Z Hosted Compute Agent
+2026-12-04T04:41:23.1414229Z Version: 20261111.635
+2026-12-04T04:41:23.1414687Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-04T04:41:23.1415212Z Build Date: 2026-11-11T01:49:01Z
+2026-12-04T04:41:23.1415729Z Worker ID: {bec84a88-8909-4af4-b3ca-20a52c86700f}
+2026-12-04T04:41:23.1416244Z Region: us-east-1
+2026-12-04T04:41:23.1416657Z Cloud: AWS
+2026-12-04T04:41:23.1417068Z ##[endgroup]
+2026-12-04T04:41:23.1418091Z ##[group]Operating System
+2026-12-04T04:41:23.1418631Z Ubuntu
+2026-12-04T04:41:23.1419011Z 26.04.1
+2026-12-04T04:41:23.1419413Z LTS
+2026-12-04T04:41:23.1419791Z ##[endgroup]
+2026-12-04T04:41:23.1420187Z ##[group]Runner Image
+2026-12-04T04:41:23.1420626Z Image: ubuntu-26.04
+2026-12-04T04:41:23.1421140Z Version: 20261129.15.1
+2026-12-04T04:41:23.1422134Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-04T04:41:23.1423198Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15
+2026-12-04T04:41:23.1424153Z ##[endgroup]
+2026-12-04T04:41:23.1424998Z ##[group]GITHUB_TOKEN Permissions
+2026-12-04T04:41:23.1426805Z Contents: read
+2026-12-04T04:41:23.1427273Z Metadata: read
+2026-12-04T04:41:23.1427680Z ##[endgroup]
+2026-12-04T04:41:23.1429400Z Secret source: Actions
+2026-12-04T04:41:23.1430088Z Cache mode: write
+2026-12-04T04:41:23.1430646Z Prepare workflow directory
+2026-12-04T04:41:23.1706348Z Prepare all required actions
+2026-12-04T04:41:23.1742914Z Getting action download info
+2026-12-04T04:41:23.2885237Z Download action repository 'actions/checkout@v7' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-12-04T04:41:24.7495256Z Download action repository 'actions/setup-node@v7' (SHA:8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce)
+2026-12-04T04:41:24.9943898Z Complete job name: storefront-ci
+2026-12-04T04:41:25.0708640Z ##[group]Run actions/checkout@v7
+2026-12-04T04:41:25.0709896Z with:
+2026-12-04T04:41:25.0710683Z   repository: biswadip98/shoplite
+2026-12-04T04:41:25.0717936Z   token: ***
+2026-12-04T04:41:25.0718744Z   ssh-strict: true
+2026-12-04T04:41:25.0719555Z   ssh-user: git
+2026-12-04T04:41:25.0720390Z   persist-credentials: true
+2026-12-04T04:41:25.0721271Z   clean: true
+2026-12-04T04:41:25.0722068Z   sparse-checkout-cone-mode: true
+2026-12-04T04:41:25.0723004Z   fetch-depth: 1
+2026-12-04T04:41:25.0723927Z   fetch-tags: false
+2026-12-04T04:41:25.0724756Z   show-progress: true
+2026-12-04T04:41:25.0725565Z   lfs: false
+2026-12-04T04:41:25.0726352Z   submodules: false
+2026-12-04T04:41:25.0727159Z   set-safe-directory: true
+2026-12-04T04:41:25.0728066Z   allow-unsafe-pr-checkout: false
+2026-12-04T04:41:25.0729197Z ##[endgroup]
+2026-12-04T04:41:28.7722503Z Syncing repository: biswadip98/shoplite
+2026-12-04T04:41:28.7724588Z ##[group]Getting Git version info
+2026-12-04T04:41:28.7725313Z Working directory is '/home/runner/work/shoplite/shoplite'
+2026-12-04T04:41:28.7726294Z [command]/usr/bin/git version
+2026-12-04T04:41:28.7726626Z git version 2.56.1
+2026-12-04T04:41:28.7739127Z ##[endgroup]
+2026-12-04T04:41:28.7746602Z Temporarily overriding HOME='/home/runner/work/_temp/91705071-9180-4ffb-b0d6-29c79146682d' before making global git config changes
+2026-12-04T04:41:28.7747783Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-04T04:41:28.7750163Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/shoplite/shoplite
+2026-12-04T04:41:28.8155927Z Deleting the contents of '/home/runner/work/shoplite/shoplite'
+2026-12-04T04:41:28.8158227Z ##[group]Determining repository object format
+2026-12-04T04:41:28.8159265Z ##[endgroup]
+2026-12-04T04:41:28.8159821Z ##[group]Initializing the repository
+2026-12-04T04:41:28.8163242Z [command]/usr/bin/git init /home/runner/work/shoplite/shoplite
+2026-12-04T04:41:28.8735876Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-04T04:41:28.8736736Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-04T04:41:28.8737233Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-04T04:41:28.8737635Z hint: call:
+2026-12-04T04:41:28.8737898Z hint:
+2026-12-04T04:41:28.8738233Z hint: 	git config --global init.defaultBranch <name>
+2026-12-04T04:41:28.8738593Z hint:
+2026-12-04T04:41:28.8738926Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-04T04:41:28.8739433Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-04T04:41:28.8739817Z hint:
+2026-12-04T04:41:28.8740189Z hint: 	git branch -m <name>
+2026-12-04T04:41:28.8740549Z hint:
+2026-12-04T04:41:28.8741042Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-04T04:41:28.8758035Z Initialized empty Git repository in /home/runner/work/shoplite/shoplite/.git/
+2026-12-04T04:41:28.8765723Z [command]/usr/bin/git remote add origin https://github.com/biswadip98/shoplite
+2026-12-04T04:41:28.8822379Z ##[endgroup]
+2026-12-04T04:41:28.8822923Z ##[group]Disabling automatic garbage collection
+2026-12-04T04:41:28.8824947Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-04T04:41:28.8847675Z ##[endgroup]
+2026-12-04T04:41:28.8848187Z ##[group]Setting up auth
+2026-12-04T04:41:28.8848532Z Removing SSH command configuration
+2026-12-04T04:41:28.8851487Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-04T04:41:28.8874534Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-04T04:41:29.2086718Z Removing HTTP extra header
+2026-12-04T04:41:29.2091053Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-04T04:41:29.2116749Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-04T04:41:29.2297944Z Removing includeIf entries pointing to credentials config files
+2026-12-04T04:41:29.2298485Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-04T04:41:29.2334641Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-04T04:41:29.2502934Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-3f62dad8-1024-4f3d-bb9a-c3e37f76d5cd.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-04T04:41:29.2529286Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/shoplite/shoplite/.git.path /home/runner/work/_temp/git-credentials-3f62dad8-1024-4f3d-bb9a-c3e37f76d5cd.config
+2026-12-04T04:41:29.2549117Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/shoplite/shoplite/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-3f62dad8-1024-4f3d-bb9a-c3e37f76d5cd.config
+2026-12-04T04:41:29.2571939Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-3f62dad8-1024-4f3d-bb9a-c3e37f76d5cd.config
+2026-12-04T04:41:29.2592924Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-3f62dad8-1024-4f3d-bb9a-c3e37f76d5cd.config
+2026-12-04T04:41:29.2611764Z ##[endgroup]
+2026-12-04T04:41:29.2612260Z ##[group]Fetching the repository
+2026-12-04T04:41:29.2616273Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +74cb8c752a25db3642134bdbcffc257f2663c4b6:refs/remotes/pull/6/merge
+2026-12-04T04:41:29.5051276Z From https://github.com/biswadip98/shoplite
+2026-12-04T04:41:29.5051988Z  * [new ref]         74cb8c752a25db3642134bdbcffc257f2663c4b6 -> pull/6/merge
+2026-12-04T04:41:29.5056173Z ##[endgroup]
+2026-12-04T04:41:29.5056668Z ##[group]Determining the checkout info
+2026-12-04T04:41:29.5057249Z ##[endgroup]
+2026-12-04T04:41:29.5062413Z [command]/usr/bin/git sparse-checkout disable
+2026-12-04T04:41:29.5116809Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-04T04:41:29.5138121Z ##[group]Checking out the ref
+2026-12-04T04:41:29.5141411Z [command]/usr/bin/git checkout --progress --force refs/remotes/pull/6/merge
+2026-12-04T04:41:29.5213825Z Note: switching to 'refs/remotes/pull/6/merge'.
+2026-12-04T04:41:29.5214466Z 
+2026-12-04T04:41:29.5214789Z You are in 'detached HEAD' state. You can look around, make experimental
+2026-12-04T04:41:29.5215625Z changes and commit them, and you can discard any commits you make in this
+2026-12-04T04:41:29.5217040Z state without impacting any branches by switching back to a branch.
+2026-12-04T04:41:29.5217549Z 
+2026-12-04T04:41:29.5217859Z If you want to create a new branch to retain commits you create, you may
+2026-12-04T04:41:29.5218466Z do so (now or later) by using -c with the switch command. Example:
+2026-12-04T04:41:29.5218761Z 
+2026-12-04T04:41:29.5218958Z   git switch -c <new-branch-name>
+2026-12-04T04:41:29.5219206Z 
+2026-12-04T04:41:29.5219371Z Or undo this operation with:
+2026-12-04T04:41:29.5219676Z 
+2026-12-04T04:41:29.5219798Z   git switch -
+2026-12-04T04:41:29.5220115Z 
+2026-12-04T04:41:29.5220391Z Turn off this advice by setting config variable advice.detachedHead to false
+2026-12-04T04:41:29.5220775Z 
+2026-12-04T04:41:29.5221189Z HEAD is now at 74cb8c7 Merge 2dafb39975a94500edb2b0d570a0216a64d8b7a5 into ee2804acf80249c785d6ba0e81e576c830e95320
+2026-12-04T04:41:29.5222700Z ##[endgroup]
+2026-12-04T04:41:29.5261597Z [command]/usr/bin/git log -1 --format=%H
+2026-12-04T04:41:29.5279852Z 74cb8c752a25db3642134bdbcffc257f2663c4b6
+2026-12-04T04:41:29.5487014Z ##[group]Run actions/setup-node@v7
+2026-12-04T04:41:29.5487322Z with:
+2026-12-04T04:41:29.5487595Z   node-version-file: services/storefront/.nvmrc
+2026-12-04T04:41:29.5487896Z   cache: npm
+2026-12-04T04:41:29.5488182Z   cache-dependency-path: services/storefront/package-lock.json
+2026-12-04T04:41:29.5488489Z   check-latest: false
+2026-12-04T04:41:29.5488756Z   allow-alpha: false
+2026-12-04T04:41:29.5490710Z   token: ***
+2026-12-04T04:41:29.5490979Z   package-manager-cache: true
+2026-12-04T04:41:29.5491226Z ##[endgroup]
+2026-12-04T04:41:29.6442990Z Node version file is not TOML file
+2026-12-04T04:41:29.6443399Z Resolved services/storefront/.nvmrc as 22
+2026-12-04T04:41:29.8170552Z Found in cache @ /opt/hostedtoolcache/node/22.23.5/x64
+2026-12-04T04:41:31.9506062Z ##[group]Environment details
+2026-12-04T04:41:34.4841228Z node: v22.23.5
+2026-12-04T04:41:34.4841670Z npm: 10.9.9
+2026-12-04T04:41:34.4841904Z yarn: 1.22.22
+2026-12-04T04:41:34.4842538Z ##[endgroup]
+2026-12-04T04:41:34.4852083Z [command]/opt/hostedtoolcache/node/22.23.5/x64/bin/npm config get cache
+2026-12-04T04:41:34.8501454Z /home/runner/.npm
+2026-12-04T04:41:34.9631875Z Cache hit for: node-cache-Linux-x64-npm-7de7302d02c5132c18a19a30fb5b45b56136260723a862b14f83da954068b281
+2026-12-04T04:41:35.2682113Z Received 25314810 of 25314810 (100.0%), 106.8 MBs/sec
+2026-12-04T04:41:35.2682606Z Cache Size: ~24 MB (25314810 B)
+2026-12-04T04:41:35.4164529Z [command]/usr/bin/tar -xf /home/runner/work/_temp/ce0bc733-4d24-4949-8744-7d7a5d95b2d5/cache.tzst -P -C /home/runner/work/shoplite/shoplite --use-compress-program unzstd
+2026-12-04T04:41:35.4487844Z Cache restored successfully
+2026-12-04T04:41:35.4498406Z Cache restored from key: node-cache-Linux-x64-npm-7de7302d02c5132c18a19a30fb5b45b56136260723a862b14f83da954068b281
+2026-12-04T04:41:35.6410307Z ##[group]Run npm ci
+2026-12-04T04:41:35.6410681Z [36;1mnpm ci[0m
+2026-12-04T04:41:35.6445840Z shell: /usr/bin/bash -e {0}
+2026-12-04T04:41:35.6446235Z ##[endgroup]
+2026-12-04T04:41:36.8121638Z npm error code EUSAGE
+2026-12-04T04:41:36.8122029Z npm error
+2026-12-04T04:41:36.8122750Z npm error `npm ci` can only install packages when your package.json and package-lock.json or npm-shrinkwrap.json are in sync. Please update your lock file with `npm install` before continuing.
+2026-12-04T04:41:36.8123709Z npm error
+2026-12-04T04:41:36.8123962Z npm error Missing: cors@2.8.6 from lock file
+2026-12-04T04:41:36.8124276Z npm error Missing: object-assign@4.1.1 from lock file
+2026-12-04T04:41:36.8124520Z npm error
+2026-12-04T04:41:36.8124736Z npm error Clean install a project
+2026-12-04T04:41:36.8124981Z npm error
+2026-12-04T04:41:36.8125172Z npm error Usage:
+2026-12-04T04:41:36.8125351Z npm error npm ci
+2026-12-04T04:41:36.8125524Z npm error
+2026-12-04T04:41:36.8125705Z npm error Options:
+2026-12-04T04:41:36.8126110Z npm error [--install-strategy <hoisted|nested|shallow|linked>] [--legacy-bundling]
+2026-12-04T04:41:36.8126586Z npm error [--global-style] [--omit <dev|optional|peer> [--omit <dev|optional|peer> ...]]
+2026-12-04T04:41:36.8127054Z npm error [--include <prod|dev|optional|peer> [--include <prod|dev|optional|peer> ...]]
+2026-12-04T04:41:36.8127529Z npm error [--strict-peer-deps] [--foreground-scripts] [--ignore-scripts] [--no-audit]
+2026-12-04T04:41:36.8127904Z npm error [--no-bin-links] [--no-fund] [--dry-run]
+2026-12-04T04:41:36.8128282Z npm error [-w|--workspace <workspace-name> [-w|--workspace <workspace-name> ...]]
+2026-12-04T04:41:36.8128715Z npm error [-ws|--workspaces] [--include-workspace-root] [--install-links]
+2026-12-04T04:41:36.8128996Z npm error
+2026-12-04T04:41:36.8129267Z npm error aliases: clean-install, ic, install-clean, isntall-clean
+2026-12-04T04:41:36.8129540Z npm error
+2026-12-04T04:41:36.8129749Z npm error Run "npm help ci" for more info
+2026-12-04T04:41:36.8130183Z npm error A complete log of this run can be found in: /home/runner/.npm/_logs/2026-12-04T04_41_35_686Z-debug-0.log
+2026-12-04T04:41:36.8282327Z ##[error]Process completed with exit code 1.
+2026-12-04T04:41:36.8395952Z Post job cleanup.
+2026-12-04T04:41:36.9065232Z [command]/usr/bin/git version
+2026-12-04T04:41:36.9094281Z git version 2.56.1
+2026-12-04T04:41:36.9118031Z Temporarily overriding HOME='/home/runner/work/_temp/cee1e843-d30d-42b9-a7ff-82317d54d4a0' before making global git config changes
+2026-12-04T04:41:36.9119218Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-04T04:41:36.9121263Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/shoplite/shoplite
+2026-12-04T04:41:36.9146191Z Removing SSH command configuration
+2026-12-04T04:41:36.9151094Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-04T04:41:36.9175701Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-04T04:41:36.9387817Z Removing HTTP extra header
+2026-12-04T04:41:36.9389601Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-04T04:41:36.9413723Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-04T04:41:36.9609947Z Removing includeIf entries pointing to credentials config files
+2026-12-04T04:41:36.9613406Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-04T04:41:36.9629410Z includeif.gitdir:/home/runner/work/shoplite/shoplite/.git.path
+2026-12-04T04:41:36.9630287Z includeif.gitdir:/home/runner/work/shoplite/shoplite/.git/worktrees/*.path
+2026-12-04T04:41:36.9631038Z includeif.gitdir:/github/workspace/.git.path
+2026-12-04T04:41:36.9631754Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-04T04:41:36.9636757Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/shoplite/shoplite/.git.path
+2026-12-04T04:41:36.9662713Z /home/runner/work/_temp/git-credentials-3f62dad8-1024-4f3d-bb9a-c3e37f76d5cd.config
+2026-12-04T04:41:36.9665807Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/shoplite/shoplite/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-3f62dad8\-1024\-4f3d\-bb9a\-c3e37f76d5cd\.config
+2026-12-04T04:41:36.9692015Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/shoplite/shoplite/.git/worktrees/*.path
+2026-12-04T04:41:36.9708106Z /home/runner/work/_temp/git-credentials-3f62dad8-1024-4f3d-bb9a-c3e37f76d5cd.config
+2026-12-04T04:41:36.9715207Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/shoplite/shoplite/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-3f62dad8\-1024\-4f3d\-bb9a\-c3e37f76d5cd\.config
+2026-12-04T04:41:36.9744966Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-04T04:41:36.9752401Z /github/runner_temp/git-credentials-3f62dad8-1024-4f3d-bb9a-c3e37f76d5cd.config
+2026-12-04T04:41:36.9758242Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-3f62dad8\-1024\-4f3d\-bb9a\-c3e37f76d5cd\.config
+2026-12-04T04:41:36.9778629Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-04T04:41:36.9793955Z /github/runner_temp/git-credentials-3f62dad8-1024-4f3d-bb9a-c3e37f76d5cd.config
+2026-12-04T04:41:36.9797906Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-3f62dad8\-1024\-4f3d\-bb9a\-c3e37f76d5cd\.config
+2026-12-04T04:41:36.9819961Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-04T04:41:36.9989075Z Removing credentials config '/home/runner/work/_temp/git-credentials-3f62dad8-1024-4f3d-bb9a-c3e37f76d5cd.config'
+2026-12-04T04:41:37.0095690Z Cleaning up orphan processes

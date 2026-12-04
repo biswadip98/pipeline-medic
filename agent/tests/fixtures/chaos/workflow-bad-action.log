@@ -1,0 +1,31 @@
+﻿2026-12-04T04:42:07.5424255Z Current runner version: '2.338.2'
+2026-12-04T04:42:07.5449011Z ##[group]Runner Image Provisioner
+2026-12-04T04:42:07.5449945Z Hosted Compute Agent
+2026-12-04T04:42:07.5450555Z Version: 20261111.635
+2026-12-04T04:42:07.5451280Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-04T04:42:07.5452032Z Build Date: 2026-11-11T01:49:01Z
+2026-12-04T04:42:07.5452813Z Worker ID: {41750ea8-719e-4075-811a-2229c8c8c2ec}
+2026-12-04T04:42:07.5453602Z Region: westcentralus
+2026-12-04T04:42:07.5454209Z Cloud: Azure
+2026-12-04T04:42:07.5454829Z ##[endgroup]
+2026-12-04T04:42:07.5456420Z ##[group]Operating System
+2026-12-04T04:42:07.5457061Z Ubuntu
+2026-12-04T04:42:07.5457749Z 26.04.1
+2026-12-04T04:42:07.5458295Z LTS
+2026-12-04T04:42:07.5458870Z ##[endgroup]
+2026-12-04T04:42:07.5459465Z ##[group]Runner Image
+2026-12-04T04:42:07.5460120Z Image: ubuntu-26.04
+2026-12-04T04:42:07.5460811Z Version: 20261129.15.1
+2026-12-04T04:42:07.5462096Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-04T04:42:07.5463764Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15
+2026-12-04T04:42:07.5464776Z ##[endgroup]
+2026-12-04T04:42:07.5465986Z ##[group]GITHUB_TOKEN Permissions
+2026-12-04T04:42:07.5468035Z Contents: read
+2026-12-04T04:42:07.5468777Z Metadata: read
+2026-12-04T04:42:07.5469361Z ##[endgroup]
+2026-12-04T04:42:07.5471457Z Secret source: Actions
+2026-12-04T04:42:07.5472503Z Cache mode: write
+2026-12-04T04:42:07.5473292Z Prepare workflow directory
+2026-12-04T04:42:07.5885311Z Prepare all required actions
+2026-12-04T04:42:07.5931861Z Getting action download info
+2026-12-04T04:42:07.8833994Z ##[error]Unable to resolve action `astral-sh/setup-uv@v10`, unable to find version `v10`
