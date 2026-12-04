@@ -25,7 +25,7 @@ AWS AgentCore Runtime.
 ## Folder layout
 | Folder | Contents |
 |---|---|
-| `target-platform/` | Demo microservices, their CI, and the Chaos Lab |
+| `chaos-lab/` | Chaos Lab: failure scenarios and the CLI that injects them |
 | `agent/` | LangGraph agent |
 | `mcp_server/` | Read-only MCP tools |
 | `backend/` | FastAPI: API, approvals, execution |
@@ -35,6 +35,8 @@ AWS AgentCore Runtime.
 | `infra/` | Terraform |
 | `evals/` | Agent quality evaluations |
 | `docs/` | State, decisions, notes |
+
+The target platform lives in a separate repo, `shoplite` (D13).
 
 ## Roadmap
 - M0 Setup + memory system

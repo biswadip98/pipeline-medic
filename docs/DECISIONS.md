@@ -12,3 +12,6 @@
 - **D10** mem0 self-hosted on the same Postgres. Reason: incident data stays with us and there is no extra database to run.
 - **D11** skills.sh at build time (reviewed and pinned), runtime skill packs. Reason: third-party skills are untrusted until reviewed.
 - **D12** Models: offline mock, then OpenRouter free, then Bedrock Claude Haiku for the AWS demo. Reason: free and deterministic early on, paid only for the demo.
+- **D13** Target platform is a separate repo "shoplite": catalog (Python FastAPI), orders (Python FastAPI), storefront (Node + TypeScript). Reason: workflows must be at repo root; keeps fix PRs away from PipelineMedic code.
+- **D14** Chaos Lab lives in pipeline-medic (`chaos-lab/`), never in shoplite. Reason: the agent must not be able to read the failure scenarios.
+- **D15** 10 failures: 8 with a runbook, 2 without (flaky test, broken workflow YAML). Reason: to test escalation and the no-edit-workflows guardrail.
