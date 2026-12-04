@@ -1,6 +1,6 @@
 import json
+import re
 import shutil
-from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -9,8 +9,6 @@ from chaos.lab import REPO, Lab, LabError, ci_result, require_chaos_branch, run
 from chaos.scenarios import find
 
 URL = f"https://github.com/{REPO}.git"
-NOW = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
-BRANCH = "chaos/py-lint-20260102-030405"
 
 
 class FakeGitHub:
@@ -65,18 +63,20 @@ def test_inject_pushes_a_chaos_branch_and_leaves_main_alone(clone: Path) -> None
     fake = FakeGitHub()
     main_before = refs(clone, "ls-remote", "origin", "refs/heads/main")
 
-    link = Lab(clone, fake).inject(find("py-lint"), NOW)
+    link = Lab(clone, fake).inject(find("py-lint"))
 
     assert link.endswith("/pull/7")
     assert refs(clone, "ls-remote", "origin", "refs/heads/main") == main_before
+    create = next(c for c in fake.calls if c[:3] == ["gh", "pr", "create"])
+    branch = create[create.index("--head") + 1]
+    # The branch name must not tell the agent which scenario this is
+    assert re.fullmatch(r"chaos/run-[0-9a-f]{8}", branch)
     assert "import os" in refs(
-        clone, "-C", str(clone.parent / "origin.git"), "show", BRANCH, "--", "services"
+        clone, "-C", str(clone.parent / "origin.git"), "show", branch, "--", "services"
     )
     # The user's checkout and local branches are untouched
     assert refs(clone, "status", "--porcelain") == ""
     assert refs(clone, "branch", "--format=%(refname:short)") == "main"
-    create = next(c for c in fake.calls if c[:3] == ["gh", "pr", "create"])
-    assert create[create.index("--head") + 1] == BRANCH
     # The title must not tell the agent which scenario this is
     assert "lint" not in create[create.index("--title") + 1]
 

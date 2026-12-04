@@ -39,5 +39,5 @@ after `shoplite` changes, run `git fetch` in the clone, then remake the patch.
 ## Known limits
 
 - `flaky-test` fails about 9 runs in 10, so it sometimes passes.
-- The branch name contains the scenario id. The agent must not be shown branch
-  names as evidence, or it can read the answer.
+- Branch names are random (`chaos/run-<random>`) and do not say which scenario
+  they hold. Note the PR link `inject` prints if you need to match them later.
