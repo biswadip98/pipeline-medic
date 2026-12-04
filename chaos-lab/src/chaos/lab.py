@@ -7,10 +7,10 @@ ever pushed or deleted.
 import json
 import os
 import re
+import secrets
 import subprocess
 import tempfile
 from collections.abc import Callable
-from datetime import UTC, datetime
 from pathlib import Path
 
 from chaos.scenarios import Scenario
@@ -65,11 +65,11 @@ class Lab:
             if not ALLOWED_URL.fullmatch(url):
                 raise LabError(f"{self.clone}: origin is {url}, expected {REPO}")
 
-    def inject(self, scenario: Scenario, now: datetime | None = None) -> str:
+    def inject(self, scenario: Scenario) -> str:
         """Push the broken change on a new branch and return the PR link."""
         self.check_origin()
-        stamp = (now or datetime.now(UTC)).strftime("%Y%m%d-%H%M%S")
-        branch = require_chaos_branch(f"{BRANCH_PREFIX}{scenario.id}-{stamp}")
+        # Random name: the agent sees branch names, so they must not give the answer
+        branch = require_chaos_branch(f"{BRANCH_PREFIX}run-{secrets.token_hex(4)}")
         self.git("fetch", "origin", "main")
         with tempfile.TemporaryDirectory() as tmp:
             # A separate worktree leaves the user's checkout untouched

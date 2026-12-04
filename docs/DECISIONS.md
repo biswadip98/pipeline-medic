@@ -18,3 +18,4 @@
 - **D16** The broken-workflow scenario uses a non-existent action version (replaces "broken workflow YAML" in D15). Reason: the run still starts and leaves a log for the agent to read.
 - **D17** Chaos Lab tests apply patches to the real shoplite `main`; CI checks it out. Reason: catches patches that go stale.
 - **D18** Chaos branch names contain the scenario id, so the agent and evals must not use branch names as evidence. Reason: it would give away the answer.
+- **D19** Chaos branches are named `chaos/run-<random>` (replaces D18). Reason: branch names can no longer give away the answer.
