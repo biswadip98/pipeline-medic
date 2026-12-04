@@ -3,10 +3,8 @@
 **Current milestone:** M2 Agent core (CLI): model provider switch, read-only MCP tools + secret redaction, RAG, LangGraph flow
 
 ## First steps
-- M2-3 Secret redaction, with tests
-- M2-4 Read-only MCP tools to read a failed run's logs and files (through the D20 allowlist)
-- M2-5 RAG search over `runbooks/` on pgvector
-- M2-6 LangGraph flow: gather evidence, match a runbook, propose or escalate
+- M2-4 RAG search over `runbooks/` on pgvector
+- M2-5 LangGraph flow: gather evidence, match a runbook, propose or escalate
 
 ## Done
 - M0 Setup + memory system
@@ -24,6 +22,7 @@
 - M2-1 Runbooks RB-001 to RB-008 (`runbooks/`); none for flaky tests or workflow errors
 - M2-2 Model provider layer (`agent/`): `Proposal` schema, `mock` and `openrouter` providers (D21)
   - Not yet tried against the real OpenRouter
+- M2-3 Read-only MCP tools (`mcp_server/`): failed run logs, changed files, read file; secret redaction and audit log (D22)
 
 ## Next
 - M3 Vertical slice: ONE failure fixed end to end through the API

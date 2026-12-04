@@ -1,6 +1,19 @@
 # MCP server
 
-Read-only tools for the agent (built in M2).
+Read-only tools for the agent. Start it with `uv run python -m mcp_server`
+(it talks over stdin and stdout, so it waits silently for a client).
+
+| Tool | Returns |
+|---|---|
+| `get_failed_run_logs(pr_number)` | the failing step of each failed CI job, with 50 lines before it |
+| `get_pr_changed_files(pr_number)` | the files the PR changes |
+| `read_file(path)` | a committed file from your local `shoplite` clone, as checked out |
+
+You need a logged-in `gh`. Only `GET` requests are sent, and pull requests from
+forks are refused.
+
+Every call is written to `logs/mcp-audit.jsonl` (or `AUDIT_LOG_PATH`). All output
+is redacted. Redaction works by pattern, so it cannot catch every secret.
 
 ## What may be read (D20)
 

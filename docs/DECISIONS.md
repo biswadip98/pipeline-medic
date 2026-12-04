@@ -21,3 +21,4 @@
 - **D19** Chaos branches are named `chaos/run-<random>` (replaces D18). Reason: branch names can no longer give away the answer.
 - **D20** The agent and the RAG index may read only the `shoplite` repo and `runbooks/`, never `docs/` or `chaos-lab/`. Enforced in code by an allowlist (`mcp_server/src/mcp_server/access.py`), not only in prompts. Reason: those folders contain the answer key.
 - **D21** Models answer only as a validated `Proposal`; one retry, then escalate. OpenRouter is limited to free models. A proposal with no runbook must escalate and an escalation carries no fix. Reason: bad model output can never become an action or a bill.
+- **D22** MCP tools read GitHub through `gh` with GET requests only, and every call passes one point that audits and redacts. Pull requests from forks are refused. Reason: one place to check. The `gh` login can write, so replace it with a read-only GitHub App token later.
