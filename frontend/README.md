@@ -23,6 +23,7 @@ Sign in by pasting an API token (`uv run medic-admin create-user ...`).
 
 - `MEDIC_API_URL`: where the API is. Default `http://127.0.0.1:8000`.
 - `COOKIE_SECURE=true`: set it when serving over HTTPS.
+- `DEV_TOKEN_LOGIN=true`: shows "Use a token (dev only)" on the login page. Off by default (D39).
 - `GITHUB_OAUTH_CLIENT_ID` / `GITHUB_OAUTH_CLIENT_SECRET` / `GITHUB_OAUTH_REDIRECT_URI`:
   the OAuth App for "Sign In With GitHub" (D38). `next.config.ts` copies only these
   names (and the two above) from the root `.env`; nothing else reaches the dashboard.

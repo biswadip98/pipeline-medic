@@ -8,6 +8,7 @@ import type { NextConfig } from "next";
 const WANTED = [
   "MEDIC_API_URL",
   "COOKIE_SECURE",
+  "DEV_TOKEN_LOGIN",
   "GITHUB_OAUTH_CLIENT_ID",
   "GITHUB_OAUTH_CLIENT_SECRET",
   "GITHUB_OAUTH_REDIRECT_URI",

@@ -2,6 +2,8 @@
 test database. No network. The model is not involved: the proposal is a fixed diff."""
 
 import subprocess
+import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -10,9 +12,12 @@ from typing import Any
 from uuid import UUID
 
 import pytest
+from backend.app import create_app
 from backend.db import connect
+from backend.events import read_changes
 from backend.executor import Executor, Stop, forbidden
 from backend.github_app import FULL_NAME, GitHubError
+from backend.worker import ResumeWorker
 from fastapi.testclient import TestClient
 from support import Agent, actions, add_user, record, rows
 
@@ -84,6 +89,10 @@ def remote(tmp_path: Path) -> Remote:
     return Remote(bare, git(work, "rev-parse", "HEAD"), main_sha)
 
 
+class Died(BaseException):
+    """The process was killed. Not an Exception, so nothing in the executor catches it."""
+
+
 class FakeHub:
     """GitHub, as the executor sees it. Writes nothing anywhere but the local remote."""
 
@@ -96,6 +105,7 @@ class FakeHub:
         self.ci = ["success"]
         self.ci_calls = 0
         self.ci_error = False
+        self.die_in: str | None = None
 
     def git_env(self) -> dict[str, str]:
         return {}
@@ -120,6 +130,8 @@ class FakeHub:
         return {"number": 100, "url": mine[0]["url"]} if mine else None
 
     def open_pull(self, head: str, base: str, title: str, body: str) -> dict[str, Any]:
+        if self.die_in == "open_pull":
+            raise Died
         url = f"https://example.test/pull/{100 + len(self.opened)}"
         self.opened.append(
             {
@@ -134,6 +146,8 @@ class FakeHub:
         return {"number": 100 + len(self.opened) - 1, "url": url}
 
     def ci_state(self, sha: str) -> str:
+        if self.die_in == "ci_state":
+            raise Died
         if self.ci_error:
             raise GitHubError("down")
         self.opened[-1]["sha"] = sha
@@ -615,3 +629,191 @@ def test_the_executor_never_raises(build: Callable[..., Scene]) -> None:
     s.executor._hub = broken
     s.executor(s.incident)  # does not raise
     assert s.status() == "failed" and s.execution()["error_code"] == "RuntimeError"
+
+
+# ---- a restart in the middle of a run (D39)
+
+
+def restart(s: Scene) -> Executor:
+    """What a new process has: new executor, same database and same GitHub."""
+    return Executor(
+        s.url,
+        lambda: s.hub,
+        timedelta(minutes=30),
+        lock=s.lock,
+        poll_seconds=0,
+        ci_timeout_seconds=5,
+        sleep=lambda x: None,
+    )
+
+
+def run_api(s: Scene, executor: Executor) -> TestClient:
+    """A new API process: its worker starts with it and looks for unfinished work."""
+    app = create_app(
+        s.url,
+        Agent(),
+        execute=lambda incident: None,
+        resumer=executor,
+        resume_interval_seconds=0.05,
+    )
+    return TestClient(app)
+
+
+def wait_for(s: Scene, status: str, seconds: float = 10) -> None:
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if s.status() == status:
+            return
+        time.sleep(0.05)
+    raise AssertionError(f"status stayed {s.status()!r}, wanted {status!r}")
+
+
+def test_the_api_stops_while_ci_runs_and_the_next_start_reaches_verified(
+    build: Callable[..., Scene],
+) -> None:
+    s = build(auto=False)
+    s.approve()
+    s.hub.die_in = "ci_state"
+    with pytest.raises(Died):
+        s.executor(s.incident)
+    # The old process is gone: the PR is open and nothing says how CI ended
+    row = s.execution()
+    assert (row["status"], row["ci_state"], s.status()) == (
+        "fix_pr_opened",
+        "pending",
+        "fix_pr_opened",
+    )
+    last = max(r["id"] for r in rows(s.url, "SELECT id FROM audit_log"))
+
+    s.hub.die_in = None
+    s.hub.ci = ["pending", "pending", "success"]
+    with run_api(s, restart(s)):
+        wait_for(s, "verified")
+
+    assert s.execution()["ci_state"] == "success"
+    assert len(s.hub.opened) == 1  # carried on, did not open a second PR
+    later = [
+        r["action"]
+        for r in rows(s.url, "SELECT id, action FROM audit_log ORDER BY id")
+        if r["id"] > last
+    ]
+    assert later == ["execution.resumed", "execution.verified"]
+    # The live stream shows it too: it reads the same state and audit rows
+    state, entries = read_changes(s.url, s.incident, last)
+    assert state and state["status"] == "verified"
+    assert [e["action"] for e in entries][-1] == "execution.verified"
+
+
+def test_a_run_that_died_before_opening_the_pr_is_finished(
+    build: Callable[..., Scene], remote: Remote
+) -> None:
+    s = build(auto=False)
+    s.approve()
+    s.hub.die_in = "open_pull"
+    with pytest.raises(Died):
+        s.executor(s.incident)
+    assert s.execution()["status"] == "executing" and not s.hub.opened
+    pushed = git(remote.path, "rev-parse", s.branch)
+
+    s.hub.die_in = None
+    with run_api(s, restart(s)):
+        wait_for(s, "verified")
+
+    # Same commit as before (deterministic), one PR
+    assert git(remote.path, "rev-parse", s.branch) == pushed
+    assert len(s.hub.opened) == 1 and s.execution()["pr_number"] == 100
+
+
+def test_a_held_lock_keeps_a_second_worker_away(build: Callable[..., Scene]) -> None:
+    s = build(auto=False)
+    s.approve()
+    s.hub.die_in = "ci_state"
+    with pytest.raises(Died):
+        s.executor(s.incident)
+    s.hub.die_in = None
+    other = restart(s)
+    with s.executor._held(s.incident) as mine:
+        assert mine
+        other.resume(s.incident)
+        # Nothing was asked of GitHub and nothing was written
+        assert s.hub.ci_calls == 0 and s.status() == "fix_pr_opened"
+        assert "execution.resumed" not in actions(s.url)
+    other.resume(s.incident)
+    assert s.status() == "verified"
+
+
+def test_two_workers_at_once_watch_ci_once(build: Callable[..., Scene]) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    s = build(auto=False)
+    s.approve()
+    s.hub.die_in = "ci_state"
+    with pytest.raises(Died):
+        s.executor(s.incident)
+    s.hub.die_in = None
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(restart(s).resume, [s.incident] * 4))
+    assert s.status() == "verified"
+    assert actions(s.url).count("execution.verified") == 1
+    assert actions(s.url).count("execution.resumed") == 1
+
+
+def test_only_interrupted_executions_are_listed(build: Callable[..., Scene]) -> None:
+    s = build()
+    s.approve()
+    assert s.status() == "verified" and s.executor.unfinished() == []
+    with connect(s.url) as connection:
+        connection.execute(
+            "UPDATE executions SET status = 'fix_pr_opened', ci_state = 'timeout'"
+        )
+    # A CI that already timed out is not watched again for ever
+    assert s.executor.unfinished() == []
+    with connect(s.url) as connection:
+        connection.execute("UPDATE executions SET ci_state = 'pending'")
+    assert s.executor.unfinished() == [s.incident]
+
+
+def test_a_resumed_run_whose_approval_expired_fails_with_a_code(
+    build: Callable[..., Scene],
+) -> None:
+    s = build(auto=False)
+    s.approve()
+    s.hub.die_in = "open_pull"
+    with pytest.raises(Died):
+        s.executor(s.incident)
+    with connect(s.url) as connection:
+        connection.execute(
+            "UPDATE approvals SET created_at = now() - interval '2 hours'"
+        )
+    restart(s).resume(s.incident)
+    assert (s.status(), s.execution()["error_code"]) == ("failed", "approval_expired")
+    assert not s.hub.opened
+
+
+def test_the_worker_starts_one_watch_per_incident() -> None:
+    from uuid import uuid4
+
+    release, seen = threading.Event(), []
+    one = uuid4()
+
+    def handle(incident_id: UUID) -> None:
+        seen.append(incident_id)
+        release.wait(5)
+
+    worker = ResumeWorker(lambda: [one], handle, interval_seconds=60)
+    worker.tick()
+    worker.tick()  # the first watch is still going: no second one
+    time.sleep(0.2)
+    assert seen == [one]
+    release.set()
+    worker.join_children()
+    worker.tick()
+    worker.join_children()
+    assert seen == [one, one]
+
+
+def test_the_worker_survives_a_failing_lookup() -> None:
+    def broken() -> list[UUID]:
+        raise RuntimeError("database down")
+
+    ResumeWorker(broken, lambda i: None).tick()

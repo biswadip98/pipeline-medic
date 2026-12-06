@@ -42,6 +42,7 @@ from backend.schemas import (
     Reject,
     SessionOut,
 )
+from backend.worker import DEFAULT_INTERVAL, ResumeWorker
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +70,8 @@ def create_app(
     events_poll_seconds: float = 1.0,
     events_lifetime_seconds: float = 300.0,
     verify_github: Verifier | None = None,
+    resumer: Executor | None = None,
+    resume_interval_seconds: float = DEFAULT_INTERVAL,
 ) -> FastAPI:
     settings = load_settings()
     url = database_url or settings.get("DATABASE_URL") or DEFAULT_URL
@@ -85,12 +88,28 @@ def create_app(
     )
 
     # Runs after an approval. By default: the real one, which talks to GitHub
-    run_execution = execute or Executor(url, real_hub, ttl)
+    real = Executor(url, real_hub, ttl) if execute is None else None
+    run_execution = execute or real
+    assert run_execution is not None
+    # Finishes executions a restart interrupted (D39). A test that injects its own
+    # `execute` has no worker unless it also passes the executor to resume with
+    resuming = resumer or real
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         init_db(url)
-        yield
+        worker = (
+            ResumeWorker(resuming.unfinished, resuming.resume, resume_interval_seconds)
+            if resuming
+            else None
+        )
+        if worker:
+            worker.start()
+        try:
+            yield
+        finally:
+            if worker:
+                worker.stop()
 
     app = FastAPI(title="PipelineMedic", lifespan=lifespan)
     bearer = HTTPBearer(auto_error=False)

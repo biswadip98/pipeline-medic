@@ -9,6 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { devTokenLogin } from "@/lib/config";
 import { loginError } from "@/lib/login-errors";
 import { cn } from "@/lib/utils";
 
@@ -20,7 +21,7 @@ export default async function LoginPage({
   searchParams: Promise<{ expired?: string; error?: string; token?: string }>;
 }) {
   const { expired, error, token } = await searchParams;
-  const tokenMode = token === "1";
+  const tokenMode = token === "1" && devTokenLogin();
   const message = loginError(error);
   return (
     <div className="mx-auto w-full max-w-sm pt-12">
@@ -62,14 +63,16 @@ export default async function LoginPage({
               >
                 Sign In With GitHub
               </a>
-              <p className="text-center text-xs">
-                <Link
-                  href="/login?token=1"
-                  className="text-muted-foreground underline underline-offset-4"
-                >
-                  Use a token (dev only)
-                </Link>
-              </p>
+              {devTokenLogin() ? (
+                <p className="text-center text-xs">
+                  <Link
+                    href="/login?token=1"
+                    className="text-muted-foreground underline underline-offset-4"
+                  >
+                    Use a token (dev only)
+                  </Link>
+                </p>
+              ) : null}
             </>
           )}
         </CardContent>
