@@ -1,8 +1,11 @@
 """The three tools. Files come through the allowlist, GitHub through GitHubReader."""
 
+import base64
+import binascii
 import json
 import subprocess
 from typing import Any
+from urllib.parse import quote
 
 from mcp_server.access import SHOPLITE_REPO, AccessDenied, Allowlist, require_repo
 from mcp_server.errors import ToolFailure
@@ -75,8 +78,10 @@ class Tools:
             lines.append("(list cut off: there may be more files)")
         return "\n".join(lines) or "No files changed."
 
-    def read_file(self, path: str) -> str:
-        """Read one committed file from the local shoplite clone."""
+    def read_file(self, path: str, pr_number: int | None = None) -> str:
+        """Read one committed file: from a PR, or else from the local clone."""
+        if pr_number is not None:
+            return self._read_pr_file(path, pr_number)
         root = self.allowlist.shoplite
         # Messages repeat only what was asked: local folder names stay private
         refused = AccessDenied(f"not an allowed shoplite file: {path}")
@@ -102,3 +107,22 @@ class Tools:
         except UnicodeDecodeError as error:
             raise ToolFailure(f"not a text file: {path}") from error
         return text
+
+    def _read_pr_file(self, path: str, pr_number: int) -> str:
+        """The file as it is in the PR's newest commit, read from GitHub."""
+        parts = path.split("/")
+        # The path becomes part of a URL, so it must not be able to change it
+        if any(part in ("", ".", "..") or part.lower() == ".git" for part in parts):
+            raise AccessDenied(f"not an allowed shoplite file: {path}")
+        sha = self._head_sha(pr_number)
+        url = "/".join(quote(part, safe="") for part in parts)
+        entry = self._json(f"contents/{url}?ref={quote(sha, safe='')}")
+        # A folder comes back as a list; links and submodules have another type
+        if not isinstance(entry, dict) or entry.get("type") != "file":
+            raise ToolFailure(f"not a file in PR #{pr_number}: {path}")
+        if entry["size"] > MAX_FILE_BYTES:
+            raise ToolFailure(f"file is too large: {path}")
+        try:
+            return base64.b64decode(entry["content"]).decode("utf-8")
+        except (binascii.Error, UnicodeDecodeError) as error:
+            raise ToolFailure(f"not a text file: {path}") from error

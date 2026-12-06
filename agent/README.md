@@ -1,5 +1,46 @@
 # Agent
 
+## Diagnose a failed pull request
+
+```sh
+make index                      # once, and after changing a runbook
+uv run medic diagnose --pr 8    # a shoplite PR number
+```
+
+You need a logged-in `gh`, a `shoplite` clone and Docker. The agent only reads:
+it changes nothing in `shoplite` or on GitHub and never re-runs CI. It writes its
+own two files under `logs/`: the result and the MCP audit log.
+
+The steps are a LangGraph graph (`flow.py`): a list of steps that share one
+state. A step that settles the outcome jumps straight to "save".
+
+| Step | File | What happens |
+|---|---|---|
+| collect | `evidence.py` | logs, changed files and file contents, through the MCP tools only |
+| search | `flaky.py`, `rag/` | possible flaky test or `NO_MATCH`: escalate, without asking a model |
+| propose | `propose.py` | evidence and the best runbook go to the model, which returns a `Proposal` |
+| guard | `guardrail.py` | checks in code, listed below |
+| save | `flow.py` | `logs/proposals/<pr>-<time>.json` |
+
+**Outcomes:** `proposed` (passed every check, still needs a human), `escalated`
+(no fix) and `rejected` (the model's fix failed a check). Only `proposed` may
+ever be applied.
+
+**Guardrail:** the runbook ID is the one search found; only existing files under
+`services/` are edited, never `.github/`; the diff is at most 50 lines, matches
+`files_changed`, holds no secret or `[REDACTED]`, and passes `git apply --check`
+on a temporary copy of the PR's files.
+
+**Limits**
+- With the default `mock` provider every run escalates: no model is asked.
+- With `openrouter`, redacted logs and code are sent to that service.
+- A fix cannot add or delete files, and most lockfile changes exceed 50 lines.
+- The guardrail cannot tell whether a fix is right, for example one that weakens
+  a test. A human has to read it.
+- The flaky check is a rule of thumb on words such as `perf_counter`.
+- The result does not record the commit it was made from. A push during or after
+  a run makes it out of date.
+
 ## Runbook search
 
 ```sh

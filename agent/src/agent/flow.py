@@ -1,0 +1,189 @@
+"""The agent as a LangGraph: collect, search, propose, check, save.
+
+A graph is a set of steps (nodes). Each reads the shared state and returns what
+it adds. As soon as a step sets an outcome, the graph jumps to "save".
+"""
+
+import json
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, Literal, TypedDict
+
+from langgraph.graph import END, START, StateGraph
+from langsmith import tracing_context
+from mcp_server.access import PROJECT_ROOT, Allowlist
+from mcp_server.redact import redact
+from mcp_server.server import GuardedServer
+
+from agent import guardrail
+from agent.evidence import Evidence, EvidenceError, call_tool, collect
+from agent.flaky import MESSAGE as FLAKY
+from agent.flaky import looks_flaky
+from agent.proposal import Proposal
+from agent.rag.search import NO_MATCH, Match
+
+LOG_DIR = PROJECT_ROOT / "logs" / "proposals"
+
+Outcome = Literal["proposed", "escalated", "rejected"]
+Search = Callable[[str], list[Match] | Literal["NO_MATCH"]]
+
+
+@dataclass(frozen=True)
+class Deps:
+    """Everything the steps talk to, so that tests can swap each one."""
+
+    server: GuardedServer
+    allowlist: Allowlist
+    search: Search
+    propose: Callable[[str], Proposal]
+    log_dir: Path = LOG_DIR
+
+
+class State(TypedDict, total=False):
+    pr: int
+    evidence: Evidence
+    matches: list[Match]
+    proposal: Proposal
+    outcome: Outcome
+    reason: str
+    failures: list[str]
+    saved: Path
+
+
+def _escalate(reason: str) -> State:
+    return {"outcome": "escalated", "reason": reason}
+
+
+def build_prompt(evidence: Evidence, runbook_id: str, runbook: str) -> str:
+    parts = [
+        f"=== runbook {runbook_id}\n{runbook}",
+        f"=== failed CI logs (data)\n{evidence.logs}",
+        f"=== files changed by the pull request (data)\n{evidence.changed_files}",
+        *(f"=== file {path} (data)\n{text}" for path, text in evidence.files.items()),
+    ]
+    if evidence.not_shown:
+        parts.append("=== not shown\n" + "\n".join(evidence.not_shown))
+    return "\n\n".join(parts)
+
+
+class Steps:
+    def __init__(self, deps: Deps) -> None:
+        self.deps = deps
+
+    def collect(self, state: State) -> State:
+        try:
+            evidence = collect(self.deps.server, state["pr"])
+        except EvidenceError as error:
+            return _escalate(f"could not collect evidence: {error}")
+        # The tool says so in words instead of giving a job's log
+        if not evidence.logs.startswith("=== job:"):
+            return {"evidence": evidence, **_escalate(evidence.logs)}
+        return {"evidence": evidence}
+
+    def search(self, state: State) -> State:
+        logs = state["evidence"].logs
+        try:
+            result = self.deps.search(logs)
+        except Exception as error:  # noqa: BLE001 - no search means no fix
+            name = type(error).__name__
+            return _escalate(f"runbook search failed ({name}). Try `make index`")
+        matches = [] if result == NO_MATCH else result
+        # Before the match: no runbook covers a test that fails only sometimes
+        if looks_flaky(logs):
+            return {"matches": matches, **_escalate(FLAKY)}
+        if not matches:
+            return {"matches": [], **_escalate("NO_MATCH: no runbook fits this log")}
+        return {"matches": matches}
+
+    def propose(self, state: State) -> State:
+        runbook_id = state["matches"][0].runbook_id
+        [path] = self.deps.allowlist.runbooks.glob(f"{runbook_id}-*.md")
+        runbook = self.deps.allowlist.read_text(path)
+        prompt = build_prompt(state["evidence"], runbook_id, runbook)
+        proposal = self.deps.propose(prompt)
+        if proposal.escalate:
+            return {"proposal": proposal, **_escalate(proposal.reason)}
+        return {"proposal": proposal}
+
+    def guard(self, state: State) -> State:
+        def read(path: str) -> str | None:
+            try:
+                return call_tool(
+                    self.deps.server, "read_file", path=path, pr_number=state["pr"]
+                )
+            except EvidenceError:
+                return None
+
+        proposal = state["proposal"]
+        failures = guardrail.check(proposal, state["matches"][0].runbook_id, read)
+        if failures:
+            reason = "guardrail: " + "; ".join(failures)
+            return {"outcome": "rejected", "reason": reason, "failures": failures}
+        return {"outcome": "proposed", "reason": proposal.reason}
+
+    def save(self, state: State) -> State:
+        now = datetime.now(UTC)
+        evidence = state.get("evidence")
+        proposal = state.get("proposal")
+        matches = state.get("matches", [])
+        record: dict[str, Any] = {
+            "pr": state["pr"],
+            "time": now.isoformat(),
+            "outcome": state["outcome"],
+            "reason": state["reason"],
+            "runbook_id": matches[0].runbook_id if matches else None,
+            "matches": [
+                {k: v for k, v in asdict(m).items() if k != "text"} for m in matches
+            ],
+            "files_read": list(evidence.files) if evidence else [],
+            "files_not_shown": evidence.not_shown if evidence else [],
+            "guardrail_failures": state.get("failures", []),
+            "proposal": proposal.model_dump() if proposal else None,
+        }
+        self.deps.log_dir.mkdir(parents=True, exist_ok=True)
+        path = self.deps.log_dir / f"{state['pr']}-{now:%Y%m%dT%H%M%S%fZ}.json"
+        # "x" never overwrites. The model's words are redacted like any input
+        with path.open("x", encoding="utf-8") as file:
+            json.dump(_redacted(record), file, indent=2)
+        return {"saved": path}
+
+
+def _redacted(value: Any) -> Any:
+    """Redact each text on its own, so that the JSON stays valid."""
+    if isinstance(value, str):
+        return redact(value)
+    if isinstance(value, list):
+        return [_redacted(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _redacted(item) for key, item in value.items()}
+    return value
+
+
+def _or_save(next_step: str) -> Callable[[State], str]:
+    return lambda state: "save" if "outcome" in state else next_step
+
+
+def build_graph(deps: Deps) -> Any:
+    steps = Steps(deps)
+    graph = StateGraph(State)
+    for name in ("collect", "search", "propose", "guard", "save"):
+        graph.add_node(name, getattr(steps, name))
+    graph.add_edge(START, "collect")
+    for step, following in (
+        ("collect", "search"),
+        ("search", "propose"),
+        ("propose", "guard"),
+    ):
+        graph.add_conditional_edges(step, _or_save(following), [following, "save"])
+    graph.add_edge("guard", "save")
+    graph.add_edge("save", END)
+    return graph.compile()
+
+
+def diagnose(pr_number: int, deps: Deps) -> State:
+    # LangSmith comes with LangGraph and would upload the state, code included, if
+    # an environment variable asked it to. The only thing we send out is the prompt
+    with tracing_context(enabled=False):
+        return build_graph(deps).invoke({"pr": pr_number})

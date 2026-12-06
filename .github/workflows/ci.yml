@@ -31,3 +31,6 @@ jobs:
         run: make test
         env:
           SHOPLITE_DIR: ${{ runner.temp }}/shoplite
+      # Real Postgres and embedding model. The model is downloaded on each run
+      - name: Test runbook search
+        run: make retrieval

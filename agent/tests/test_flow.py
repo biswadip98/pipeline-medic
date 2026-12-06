@@ -1,0 +1,264 @@
+"""The whole flow on the saved logs: real MCP server, fake GitHub, no network."""
+
+import base64
+import json
+from pathlib import Path
+
+import pytest
+from agent.evidence import call_tool
+from agent.flaky import MESSAGE, looks_flaky
+from agent.flow import Deps, State, diagnose
+from agent.propose import ask
+from agent.providers import Message, MockProvider
+from agent.rag.search import index, search
+from agent.rag.store import MemoryStore
+from chaos_logs import EXPECTED, FOLDER, load
+from mcp_server.access import SHOPLITE_REPO, Allowlist
+from mcp_server.audit import AuditLog
+from mcp_server.server import build_server
+from test_rag import WordEmbedder
+
+from agent import cli
+
+MAIN = "services/catalog/app/main.py"
+CODE = "import os\n\nfrom fastapi import FastAPI\n\napp = FastAPI()\n"
+FIX = f"""--- a/{MAIN}
++++ b/{MAIN}
+@@ -1,3 +1,1 @@
+-import os
+-
+ from fastapi import FastAPI
+"""
+
+
+class FakeGitHub:
+    """One failed PR, answered from memory. It has no way to write."""
+
+    def __init__(self, scenario: str, files: dict[str, str] | None = None) -> None:
+        self.log = (FOLDER / f"{scenario}.log").read_text(encoding="utf-8")
+        self.files = {MAIN: CODE} if files is None else files
+        self.failed = True
+
+    def get(self, repo: str, path: str, *, raw: bool = False) -> str:
+        assert repo == SHOPLITE_REPO
+        if raw:
+            return self.log
+        if path.startswith("contents/"):
+            name = path.removeprefix("contents/").split("?")[0]
+            if name not in self.files:
+                return "[]"
+            data = self.files[name].encode()
+            content = base64.b64encode(data).decode()
+            return json.dumps({"type": "file", "size": len(data), "content": content})
+        if "/files?" in path:
+            return json.dumps([{"status": "modified", "filename": MAIN}])
+        if path.startswith("pulls/"):
+            head = {"sha": "abc", "repo": {"full_name": SHOPLITE_REPO}}
+            return json.dumps({"head": head})
+        conclusion = "failure" if self.failed else "success"
+        if path.startswith("actions/runs?"):
+            run = {"id": 5, "workflow_id": 1, "run_number": 1, "conclusion": conclusion}
+            return json.dumps({"workflow_runs": [run]})
+        job = {"id": 9, "name": "ci", "conclusion": "failure", "steps": []}
+        return json.dumps({"jobs": [job]})
+
+
+class Scripted:
+    """A model that always gives one answer, and remembers what it was asked."""
+
+    def __init__(self, **changes: object) -> None:
+        answer = {
+            "root_cause": "unused import",
+            "runbook_id": "RB-003",
+            "fix_diff": FIX,
+            "files_changed": [MAIN],
+            "confidence": 0.9,
+            "escalate": False,
+            "reason": "ruff F401",
+        }
+        self.reply = json.dumps(answer | changes)
+        self.asked: list[list[Message]] = []
+
+    def complete(self, messages: list[Message]) -> str:
+        self.asked.append(messages)
+        return self.reply
+
+
+@pytest.fixture
+def run(tmp_path: Path):
+    (tmp_path / "shoplite").mkdir()
+    allowlist = Allowlist(tmp_path / "shoplite")
+    store = MemoryStore()
+    index(allowlist, WordEmbedder(), store)
+
+    def go(
+        scenario: str = "py-lint",
+        model: object = None,
+        github: FakeGitHub | None = None,
+    ) -> State:
+        provider = model or MockProvider()
+        audit = AuditLog(tmp_path / "audit.jsonl")
+        server = build_server(allowlist, github or FakeGitHub(scenario), audit)
+        deps = Deps(
+            server=server,
+            allowlist=allowlist,
+            search=lambda log: search(log, WordEmbedder(), store),
+            propose=lambda evidence: ask(provider, evidence),
+            log_dir=tmp_path / "proposals",
+        )
+        return diagnose(8, deps)
+
+    return go
+
+
+def saved(state: State) -> dict:
+    return json.loads(state["saved"].read_text())
+
+
+@pytest.mark.parametrize(("scenario", "expected"), EXPECTED.items())
+def test_every_saved_log_with_the_mock_provider(
+    run, scenario: str, expected: str
+) -> None:
+    state = run(scenario)
+    assert state["outcome"] == "escalated"
+    record = saved(state)
+    assert record["pr"] == 8 and state["saved"].name.startswith("8-")
+    if scenario == "flaky-test":
+        assert state["reason"] == MESSAGE
+    elif expected == "NO_MATCH":
+        assert "NO_MATCH" in state["reason"] and record["proposal"] is None
+    else:
+        # A match goes to the model, and the mock one hands it back
+        assert "mock provider" in state["reason"]
+        assert record["runbook_id"] is not None
+
+
+def test_only_the_flaky_log_looks_flaky() -> None:
+    assert [name for name in EXPECTED if looks_flaky(load(name))] == ["flaky-test"]
+
+
+@pytest.mark.parametrize("scenario", ["flaky-test", "workflow-bad-action"])
+def test_the_model_is_not_asked_without_a_runbook(run, scenario: str) -> None:
+    model = Scripted()
+    run(scenario, model)
+    assert model.asked == []
+
+
+def test_a_good_fix_is_proposed(run, tmp_path: Path) -> None:
+    model = Scripted()
+    state = run(model=model)
+    assert state["outcome"] == "proposed", state["reason"]
+    record = saved(state)
+    assert record["proposal"]["fix_diff"] == FIX and record["files_read"] == [MAIN]
+    prompt = model.asked[0][1]["content"]
+    assert "=== runbook RB-003" in prompt and "## Do NOT" in prompt
+    assert "F401" in prompt and "import os" in prompt
+    audit = (tmp_path / "audit.jsonl").read_text().splitlines()
+    assert {json.loads(line)["tool"] for line in audit} == {
+        "get_failed_run_logs",
+        "get_pr_changed_files",
+        "read_file",
+    }
+
+
+def edit(path: str) -> str:
+    return FIX.replace(MAIN, path)
+
+
+@pytest.mark.parametrize(
+    ("changes", "why"),
+    [
+        ({"runbook_id": "RB-002"}, "runbook must be RB-003"),
+        ({"fix_diff": FIX + "\n" * 50}, "longer than 50"),
+        ({"fix_diff": "please fix it\n"}, "not a diff"),
+        (
+            {"fix_diff": edit(".github/workflows/catalog.yml")},
+            "never touch .github",
+        ),
+        (
+            {"fix_diff": edit("services/catalog/.github/x.yml")},
+            "never touch .github",
+        ),
+        ({"fix_diff": edit("README.md"), "files_changed": ["README.md"]}, "services/"),
+        ({"fix_diff": edit("README.md")}, "services/"),
+        ({"files_changed": ["services/catalog/other.py"]}, "does not match"),
+        (
+            {"fix_diff": FIX.replace("from fastapi import FastAPI", "import sys")},
+            "does not apply",
+        ),
+        (
+            {"fix_diff": edit("services/x.py"), "files_changed": ["services/x.py"]},
+            "cannot read",
+        ),
+        (
+            {"fix_diff": f"--- /dev/null\n+++ b/{MAIN}\n@@ -0,0 +1 @@\n+x\n"},
+            "may only edit",
+        ),
+        (
+            {
+                "fix_diff": f"diff --git a/{MAIN} b/{MAIN}\n"
+                "old mode 100644\nnew mode 100755\n"
+            },
+            "may only edit",
+        ),
+        ({"fix_diff": FIX + "+# [REDACTED]\n"}, "redacted value"),
+    ],
+)
+def test_the_guardrail_rejects(run, changes: dict, why: str) -> None:
+    state = run(model=Scripted(**changes))
+    assert state["outcome"] == "rejected"
+    assert why in state["reason"]
+    assert saved(state)["guardrail_failures"]
+
+
+def test_the_diff_is_checked_against_the_pr_not_the_local_clone(run) -> None:
+    changed = FakeGitHub("py-lint", {MAIN: "print('the PR moved on')\n"})
+    state = run(model=Scripted(), github=changed)
+    assert "does not apply" in state["reason"]
+
+
+def test_a_green_pr_is_not_diagnosed(run) -> None:
+    github = FakeGitHub("py-lint")
+    github.failed = False
+    model = Scripted()
+    state = run(model=model, github=github)
+    assert "No failed CI job" in state["reason"] and model.asked == []
+
+
+def test_a_broken_search_escalates(run, tmp_path: Path) -> None:
+    allowlist = Allowlist(tmp_path / "shoplite")
+
+    def broken(log: str) -> list:
+        raise OSError("database is down")
+
+    server = build_server(
+        allowlist, FakeGitHub("py-lint"), AuditLog(tmp_path / "a.jsonl")
+    )
+    deps = Deps(server, allowlist, broken, lambda e: ask(MockProvider(), e), tmp_path)
+    assert "make index" in diagnose(8, deps)["reason"]
+
+
+def test_secrets_and_terminal_codes_from_the_model_are_removed(run) -> None:
+    secret = "ghp_" + "Zx9" * 14
+    model = Scripted(root_cause=f"\x1b[2J {secret}")
+    state = run(model=model)
+    assert secret not in state["saved"].read_text()
+    text = cli.summary(state)
+    assert secret not in text and "\x1b" not in text
+    assert "PROPOSED" in text and "Nothing was changed" in text
+
+
+def test_the_command_line(run, monkeypatch, capsys) -> None:
+    state = run()
+    monkeypatch.setattr(cli, "build_deps", lambda: None)
+    monkeypatch.setattr(cli, "diagnose", lambda pr, deps: state)
+    monkeypatch.setattr("sys.argv", ["medic", "diagnose", "--pr", "8"])
+    cli.main()
+    assert "PR #8: ESCALATED" in capsys.readouterr().out
+
+
+def test_call_tool_is_the_only_door(run) -> None:
+    # The flow imports no GitHub client of its own
+    source = Path(call_tool.__code__.co_filename).parent
+    for name in ("evidence.py", "flow.py", "guardrail.py"):
+        assert "mcp_server.github" not in (source / name).read_text()

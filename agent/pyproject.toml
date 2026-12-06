@@ -5,11 +5,17 @@ requires-python = "==3.12.*"
 dependencies = [
     "fastembed>=0.9",
     "httpx>=0.28",
+    "langgraph>=1.2.25",
+    "langsmith>=0.16.8",
+    "mcp>=2.3,<3",
     "mcp-server",
     "psycopg[binary]>=3.2",
     "pydantic>=2.9",
     "python-dotenv>=1",
 ]
+
+[project.scripts]
+medic = "agent.cli:main"
 
 [tool.uv.sources]
 mcp-server = { workspace = true }
