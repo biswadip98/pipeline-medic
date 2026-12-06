@@ -13,6 +13,8 @@ from mcp_server.server import build_server
 
 from agent.budget import CallLedger
 from agent.flow import Deps, State, diagnose
+from agent.memory.mem0_store import real_memories
+from agent.memory.recall import recall
 from agent.propose import load_settings, propose
 from agent.rag.embed import LocalEmbedder
 from agent.rag.search import Match, search
@@ -37,6 +39,7 @@ def build_deps() -> Deps:
         propose=lambda evidence, incident: propose(
             evidence, settings, incident=incident, ledger=CallLedger()
         ),
+        recall=lambda signature: recall(lambda: real_memories(settings), signature),
     )
 
 

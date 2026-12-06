@@ -39,6 +39,8 @@ class ProposalOut(BaseModel):
     guardrail_failures: list[str]
     matches: list[dict[str, Any]]
     files_read: list[str]
+    # What memory offered while diagnosing (D41): hints, scored, with the incident they came from
+    past_incidents: list[dict[str, Any]] = []
     created_at: datetime
 
 
@@ -118,3 +120,13 @@ class SessionOut(BaseModel):
     expires_at: datetime
     name: str
     role: str
+
+
+class MemoryOut(BaseModel):
+    id: str
+    text: str
+    incident_id: str | None = None
+    runbook_id: str | None = None
+    service: str | None = None
+    approver: str | None = None
+    created_at: str | None = None

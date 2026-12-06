@@ -42,7 +42,28 @@ export interface ProposalRecord {
   guardrail_failures: string[];
   matches: RunbookMatch[];
   files_read: string[];
+  past_incidents: PastIncident[];
   created_at: string;
+}
+
+// A hint from memory (D41): an earlier resolved incident the agent was shown
+export interface PastIncident {
+  memory_id: string;
+  score: number;
+  incident_id: string | null;
+  runbook_id: string | null;
+  service: string | null;
+  text: string;
+}
+
+export interface MemoryRecord {
+  id: string;
+  text: string;
+  incident_id: string | null;
+  runbook_id: string | null;
+  service: string | null;
+  approver: string | null;
+  created_at: string | null;
 }
 
 export interface Decision {

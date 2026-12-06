@@ -7,6 +7,7 @@ import {
   ExecutionPanel,
   Guardrail,
   Matches,
+  PastIncidents,
   RootCause,
 } from "@/components/incident/sections";
 import { DETAIL } from "@/test/fixtures";
@@ -95,5 +96,54 @@ describe("Decision (who sees the buttons)", () => {
     expect(container).toBeEmptyDOMElement();
     const blocked = show("approver", "rejected", { ...waiting, status: "blocked" });
     expect(blocked.container).toBeEmptyDOMElement();
+  });
+});
+
+
+const PAST = {
+  memory_id: "m1",
+  score: 0.4123,
+  incident_id: "33333333-3333-4333-8333-333333333333",
+  runbook_id: "RB-006",
+  service: "orders",
+  text: "service: orders\nfailure:\n  KeyError ORDER_CURRENCY",
+};
+
+describe("PastIncidents", () => {
+  it("lists the recalled incidents with scores and a link to each", () => {
+    render(<PastIncidents proposal={{ ...proposal, past_incidents: [PAST] }} />);
+    expect(screen.getByText("Past Similar Incidents")).toBeInTheDocument();
+    expect(screen.getByText("Score 0.41")).toBeInTheDocument();
+    expect(screen.getByText(/KeyError ORDER_CURRENCY/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Incident 33333333/ })).toHaveAttribute(
+      "href",
+      "/incidents/33333333-3333-4333-8333-333333333333",
+    );
+    expect(screen.getByText(/runbook always wins/)).toBeInTheDocument();
+  });
+
+  it("says so when nothing similar was found", () => {
+    render(<PastIncidents proposal={proposal} />);
+    expect(screen.getByText("No similar past incident.")).toBeInTheDocument();
+  });
+
+  it("shows nothing before the agent has run, and never links an odd id", () => {
+    const { container } = render(<PastIncidents proposal={undefined} />);
+    expect(container).toBeEmptyDOMElement();
+    render(
+      <PastIncidents
+        proposal={{ ...proposal, past_incidents: [{ ...PAST, incident_id: "../../admin" }] }}
+      />,
+    );
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("shows memory text as plain text, never as markup", () => {
+    const text = "<img src=x onerror=alert(1)>";
+    const { container } = render(
+      <PastIncidents proposal={{ ...proposal, past_incidents: [{ ...PAST, text }] }} />,
+    );
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.getByText(text)).toBeInTheDocument();
   });
 });

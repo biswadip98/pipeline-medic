@@ -50,6 +50,7 @@ export const DETAIL: IncidentDetail = {
         { runbook_id: "RB-006", section: "Symptoms", score: 0.82, similarity: 0.7, signature: true },
       ],
       files_read: ["services/orders/config.py"],
+      past_incidents: [],
       created_at: "2026-12-05T05:36:30Z",
     },
   ],

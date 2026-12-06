@@ -12,6 +12,7 @@ import {
   ExecutionPanel,
   Guardrail,
   Matches,
+  PastIncidents,
   ProposedFix,
   RootCause,
 } from "@/components/incident/sections";
@@ -74,6 +75,7 @@ export default async function IncidentPage({
       </div>
       <RootCause proposal={proposal} />
       <Matches matches={proposal?.matches ?? []} />
+      <PastIncidents proposal={proposal} />
       <ProposedFix proposal={proposal} />
       <Guardrail proposal={proposal} />
       <Decision

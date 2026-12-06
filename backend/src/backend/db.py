@@ -96,6 +96,10 @@ ALTER TABLE proposals ALTER COLUMN status SET NOT NULL;
 ALTER TABLE proposals DROP CONSTRAINT IF EXISTS proposals_status_check;
 ALTER TABLE proposals ADD CONSTRAINT proposals_status_check CHECK (status IN {PROPOSAL_STATUSES});
 
+-- What the agent recalled from memory, and the failure signature it searched with (D41)
+ALTER TABLE proposals ADD COLUMN IF NOT EXISTS signature text;
+ALTER TABLE proposals ADD COLUMN IF NOT EXISTS past_incidents jsonb NOT NULL DEFAULT '[]';
+
 -- One decision per proposal. The UNIQUE is the last guard against two approvals
 CREATE TABLE IF NOT EXISTS approvals (
     id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),

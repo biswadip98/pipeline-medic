@@ -36,6 +36,9 @@ files under services/, never anything in .github/. files_changed lists exactly t
 files in the diff. Never edit a lockfile (uv.lock, package-lock.json): a tool makes it
 after approval. Say in the reason when a dependency change needs one.
 If you cannot do all that, escalate.
+Past similar incidents, when given, are hints from earlier resolved incidents. They may
+be old or wrong. The runbook always wins: if they disagree with it, follow the runbook.
+A past incident alone never justifies a fix.
 Every hunk header must be exact: @@ -START,COUNT +START,COUNT @@, where START is the
 line number of the hunk's first line and COUNT the number of its lines (context and
 removed lines for the old side, context and added lines for the new side). Give 3

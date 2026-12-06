@@ -27,6 +27,8 @@ from typing import Any, Protocol
 from uuid import UUID
 
 import psycopg
+from agent.memory.model import Memories
+from agent.memory.text import memory_text, service_of
 from agent.propose import load_settings
 
 from backend import store
@@ -249,7 +251,9 @@ class Executor:
         poll_seconds: float = DEFAULT_POLL,
         ci_timeout_seconds: float = DEFAULT_CI_TIMEOUT,
         sleep: Callable[[float], None] = time.sleep,
+        memories: Callable[[], Memories] | None = None,
     ) -> None:
+        self._memories = memories
         self.url = url
         self._hub = hub
         self.ttl = ttl
@@ -738,6 +742,8 @@ class Executor:
                 "execution.resolved",
                 target_ci_state="success",
             )
+            # The only moment anything is written to memory (D41)
+            self._remember(approved)
         elif outcome == "failure":
             # Never reverted by the app: a person decides what to do with the branch
             self._update(
@@ -756,6 +762,56 @@ class Executor:
                 "execution.target_ci_unresolved",
                 target_ci_state=outcome,
             )
+
+    def _remember(self, approved: Approved) -> None:
+        """Keep the resolved incident in memory. Never raises, never changes the status."""
+        if self._memories is None:
+            return
+        incident = approved.incident_id
+        try:
+            self._write_memory(approved)
+        except Exception as error:  # noqa: BLE001 - memory is optional
+            code = type(error).__name__
+            logger.error("memory write for incident %s failed: %s", incident, code)
+            try:
+                self._step(incident, "memory.write_failed", code=code)
+            except Exception:  # noqa: BLE001, S110 - the database is the problem; nothing more to do
+                pass
+
+    def _write_memory(self, approved: Approved) -> None:
+        incident = approved.incident_id
+        with connect(self.url) as connection:
+            row = connection.execute(
+                "SELECT runbook_id, signature, proposal FROM proposals WHERE id = %s",
+                (approved.proposal_id,),
+            ).fetchone()
+        assert row is not None and self._memories is not None
+        # Without the failure's signature a memory could never be found again
+        if not (row["signature"] or "").strip():
+            self._step(incident, "memory.skipped", code="no_signature")
+            return
+        memories = self._memories()
+        if memories.find_incident(str(incident)) is not None:
+            self._step(incident, "memory.skipped", code="already_written")
+            return
+        files = [str(f) for f in (row["proposal"] or {}).get("files_changed") or []]
+        text = memory_text(
+            incident_id=str(incident),
+            signature=row["signature"],
+            runbook_id=row["runbook_id"],
+            files=files,
+            diff=approved.diff,
+            approver=approved.approver,
+        )
+        meta = {
+            "incident_id": str(incident),
+            "runbook_id": row["runbook_id"],
+            "service": service_of(files),
+            "approver": approved.approver,
+            "pr_number": approved.pr_number,
+        }
+        memory_id = memories.add(text, {k: v for k, v in meta.items() if v is not None})
+        self._step(incident, "memory.written", memory_id=memory_id)
 
     def _do_merge(
         self, hub: Hub, approved: Approved, fix_number: int, fix_sha: str
