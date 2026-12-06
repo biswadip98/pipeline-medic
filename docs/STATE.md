@@ -1,10 +1,13 @@
 # State
 
-**Current milestone:** M4 Dashboard (Next.js) + GitHub login + RBAC
+**Current milestone:** M5 Execution + verification: PR, merge, re-run CI, audit log, mem0 writes on green
 
 ## First steps
-- Rotate the tokens of `bagha` and `jetha` (`uv run medic-admin rotate-token --name <name>`), run in your own terminal, not in a chat
-- Replace tokens with GitHub login, mapped to the same four roles (D31)
+- Trimmed scope (D34): merge the fix PR after approval, re-run CI, mem0 writes on green, resume a CI watch after a restart
+- Merge only an approved fix PR whose CI is green; the app merges, never the agent, and never pushes to `main`
+- Make the executor resume a CI watch after a server restart
+- Add mem0 (self-hosted, same Postgres) and write the incident only after green CI on the approved fix
+- Rotate the tokens of `bagha` and `jetha` if not done yet (`uv run medic-admin rotate-token --name <name>`), in your own terminal
 
 ## Done
 - M0 Setup + memory system
@@ -59,10 +62,9 @@
   - Checked by hand: signing in with GitHub works in a real browser (redirect, callback, landing on the incidents page)
 - M4-5 Header shows who is signed in, e.g. `jetha · approver · via GitHub` or `via token`: `GET /me` now says how the request signed in
 - M4 Dashboard (Next.js) + GitHub login + RBAC
-  - Not yet seen in a browser for every role (viewer, investigator, approver, admin): the role rules are tested and enforced by the API
+  - Not yet seen in a browser for every role (viewer, investigator, approver, admin): the role rules are tested and enforced by the API, so this is a look-and-feel check
 
 ## Next
-- M5 (trimmed, D34): merge after approval, re-run CI, mem0 writes on green, resume the CI watch after a restart
 - M6 Security tests + evals in CI
 - M7 Observability (Phoenix traces, token/cost panel)
 - M8 Terraform + AWS AgentCore demo, then destroy
