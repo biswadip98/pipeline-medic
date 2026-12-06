@@ -4,8 +4,7 @@
 
 ## First steps
 - Slice failure is `missing-env` (D27). Lockfiles are made by the app after approval (D28); model calls are capped (D29)
-- Start `backend/` (FastAPI): an endpoint that runs the agent on a PR and returns the saved proposal with its head commit
-- Store proposals in Postgres, with a hash of the exact diff for later approval (D5)
+- Decide what "fixed" means in M3, before login (M4) and execution (M5) exist
 - Try the real OpenRouter, or drop it and keep Groq (D25)
 
 ## Done
@@ -33,6 +32,8 @@
   - 7 proposals: 4 would pass CI, 2 only after `uv lock`, 1 is wrong. 3 escalations, all sensible
   - Model: `qwen/qwen3.8-27b` on Groq. Not yet tried against the real OpenRouter
 - Decisions from the M2 review (D27 to D29): the model-call cap (`agent/src/agent/budget.py`) and the lockfile guardrail are in code; the app-side `uv lock` / `npm install` comes in M5
+- M3-1 Backend (`backend/`, D30): FastAPI + Postgres, `incidents`, `proposals`, `audit_log`; `POST /incidents` runs the agent; no approval or execution
+  - Smoke-tested on the real server with the mock provider; not yet with a real model through the API
 
 ## Next
 - M4 Dashboard (Next.js) + GitHub login + RBAC

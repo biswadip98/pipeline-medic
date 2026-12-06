@@ -3,21 +3,22 @@
 name = "pipeline-medic"
 version = "0.0.0"
 requires-python = "==3.12.*"
-dependencies = ["agent", "chaos-lab", "mcp-server"]
+dependencies = ["agent", "backend", "chaos-lab", "mcp-server"]
 
 [tool.uv]
 package = false
 
 [tool.uv.workspace]
-members = ["agent", "chaos-lab", "mcp_server"]
+members = ["agent", "backend", "chaos-lab", "mcp_server"]
 
 [tool.uv.sources]
 agent = { workspace = true }
+backend = { workspace = true }
 chaos-lab = { workspace = true }
 mcp-server = { workspace = true }
 
 [tool.pytest.ini_options]
-testpaths = ["chaos-lab/tests", "mcp_server/tests", "agent/tests"]
+testpaths = ["chaos-lab/tests", "mcp_server/tests", "agent/tests", "backend/tests"]
 # Retrieval tests need Docker and a model: `make retrieval`
 addopts = ["-m", "not retrieval"]
 markers = ["retrieval: needs Postgres and the local embedding model"]

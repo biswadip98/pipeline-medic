@@ -27,6 +27,9 @@ jobs:
         uses: astral-sh/setup-uv@v10.4.2
       - name: Lint
         run: make lint
+      # The backend tests use it; without it they fail here instead of skipping
+      - name: Start database
+        run: make db-up
       - name: Test
         run: make test
         env:

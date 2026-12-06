@@ -52,6 +52,7 @@ class State(TypedDict, total=False):
     reason: str
     failures: list[str]
     saved: Path
+    record: dict[str, Any]
 
 
 def _escalate(reason: str) -> State:
@@ -169,9 +170,10 @@ class Steps:
         self.deps.log_dir.mkdir(parents=True, exist_ok=True)
         path = self.deps.log_dir / f"{state['pr']}-{now:%Y%m%dT%H%M%S%fZ}.json"
         # "x" never overwrites. The model's words are redacted like any input
+        record = _redacted(record)
         with path.open("x", encoding="utf-8") as file:
-            json.dump(_redacted(record), file, indent=2)
-        return {"saved": path}
+            json.dump(record, file, indent=2)
+        return {"saved": path, "record": record}
 
 
 def _redacted(value: Any) -> Any:

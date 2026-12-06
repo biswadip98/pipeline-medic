@@ -3,7 +3,7 @@ PYTHON := 3.12
 RUFF := uvx ruff@0.17.6
 
 .DEFAULT_GOAL := help
-.PHONY: help lint test db-up db-down index retrieval
+.PHONY: help lint test db-up db-down index retrieval api
 
 help: ## Show available commands
 	@grep -E '^[a-z-]+:.*## ' Makefile | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -35,3 +35,7 @@ index: db-up ## Load runbooks/ into the database
 
 retrieval: db-up ## Test runbook search with the real model and database
 	uv run --python $(PYTHON) --all-packages --with pytest pytest -m retrieval -s agent/tests/test_retrieval.py
+
+# 127.0.0.1 only: there is no login yet, so never open this to a network
+api: db-up ## Start the API on http://127.0.0.1:8000 (docs at /docs)
+	uv run uvicorn backend.app:create_app --factory --host 127.0.0.1 --port 8000
