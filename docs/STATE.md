@@ -39,6 +39,9 @@
 - M3-3 Executor (D32): after an approval the backend clones shoplite at the approved commit, re-checks the hash, applies the diff, makes lockfiles, pushes `fix/incident-<id>`, opens the PR against the broken PR's branch and watches its CI (`executing` / `fix_pr_opened` / `verified` / `failed`)
   - GitHub App token checked read-only against the real repo: it works and is limited to `shoplite`. Not yet run against real GitHub: no real push, PR or CI watch (tests use a local git remote and a fake GitHub)
   - Not merged, no mem0 write, and a server restart during the CI watch is not resumed (M5)
+- M3-4 First real run (`docs/m3-demo.md`): PR #13 `missing-env` -> RB-006 -> approved by `jetha` -> fix PR #14 -> CI green, `verified`, all in the audit log
+  - `uv run medic-admin rotate-token --name <name>` revokes a token and prints a new one (the old ones of `bagha` and `jetha` were shown in a chat)
+- M3 Vertical slice: ONE failure fixed end to end through the API
 
 ## Next
 - M4 Dashboard (Next.js) + GitHub login + RBAC
