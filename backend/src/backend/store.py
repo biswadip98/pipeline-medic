@@ -2,34 +2,68 @@
 can do its work and write its audit rows in one transaction."""
 
 import hashlib
+import secrets
 from typing import Any
 from uuid import UUID
 
 import psycopg
 from psycopg.types.json import Jsonb
 
-# Nobody logs in yet (M4), so every action is by this actor
-ACTOR = "anonymous"
+# The actor of a request whose token was missing or wrong
+UNKNOWN = "unknown"
+TOKEN_PREFIX = "pm_"
+# Listed one by one: the incident's created_by is the creator's name, not an id
+INCIDENT_COLUMNS = (
+    "i.id, i.pr_number, i.head_sha, i.status, i.reason, i.created_at, i.updated_at,"
+    " u.name AS created_by"
+)
 
 
 def audit(
     connection: psycopg.Connection,
     action: str,
     incident_id: UUID | None = None,
+    *,
+    actor: str,
     **details: Any,
 ) -> None:
     """Record one action. If this fails, the request fails with it."""
     connection.execute(
         "INSERT INTO audit_log (actor, action, incident_id, details)"
         " VALUES (%s, %s, %s, %s)",
-        (ACTOR, action, incident_id, Jsonb(details)),
+        (actor, action, incident_id, Jsonb(details)),
     )
 
 
-def create_incident(connection: psycopg.Connection, pr_number: int) -> UUID:
+def hash_token(token: str) -> str:
+    # A plain hash is enough: the token is 256 random bits, so there is nothing to guess
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def create_user(connection: psycopg.Connection, name: str, role: str) -> str:
+    """Add a user and return their token. This is the only time it exists in clear."""
+    token = TOKEN_PREFIX + secrets.token_urlsafe(32)
+    connection.execute(
+        "INSERT INTO users (name, role, token_hash) VALUES (%s, %s, %s)",
+        (name, role, hash_token(token)),
+    )
+    return token
+
+
+def find_user(connection: psycopg.Connection, token: str) -> dict[str, Any] | None:
+    return connection.execute(
+        "SELECT id, name, role FROM users WHERE token_hash = %s",
+        (hash_token(token),),
+    ).fetchone()
+
+
+def create_incident(
+    connection: psycopg.Connection, pr_number: int, created_by: UUID
+) -> UUID:
     row = connection.execute(
-        "INSERT INTO incidents (pr_number, status) VALUES (%s, 'running') RETURNING id",
-        (pr_number,),
+        "INSERT INTO incidents (pr_number, status, created_by)"
+        " VALUES (%s, 'running', %s) RETURNING id",
+        (pr_number, created_by),
     ).fetchone()
     assert row is not None
     return row["id"]
@@ -60,12 +94,13 @@ def add_proposal(
 ) -> UUID:
     proposal = record["proposal"]
     row = connection.execute(
-        "INSERT INTO proposals (incident_id, outcome, reason, runbook_id, head_sha,"
-        " proposal, diff_sha256, guardrail_failures, matches, files_read)"
-        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
+        "INSERT INTO proposals (incident_id, outcome, status, reason, runbook_id,"
+        " head_sha, proposal, diff_sha256, guardrail_failures, matches, files_read)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
         (
             incident_id,
             record["outcome"],
+            "blocked" if record["outcome"] == "rejected" else record["outcome"],
             record["reason"],
             record["runbook_id"],
             record["head_sha"],
@@ -84,7 +119,9 @@ def list_incidents(
     connection: psycopg.Connection, limit: int, offset: int
 ) -> list[dict[str, Any]]:
     return connection.execute(
-        "SELECT * FROM incidents ORDER BY created_at DESC, id LIMIT %s OFFSET %s",
+        f"SELECT {INCIDENT_COLUMNS} FROM incidents i"
+        " LEFT JOIN users u ON u.id = i.created_by"
+        " ORDER BY i.created_at DESC, i.id LIMIT %s OFFSET %s",
         (limit, offset),
     ).fetchall()
 
@@ -93,7 +130,9 @@ def get_incident(
     connection: psycopg.Connection, incident_id: UUID
 ) -> dict[str, Any] | None:
     incident = connection.execute(
-        "SELECT * FROM incidents WHERE id = %s", (incident_id,)
+        f"SELECT {INCIDENT_COLUMNS} FROM incidents i"
+        " LEFT JOIN users u ON u.id = i.created_by WHERE i.id = %s",
+        (incident_id,),
     ).fetchone()
     if incident is None:
         return None
@@ -101,7 +140,20 @@ def get_incident(
         "SELECT * FROM proposals WHERE incident_id = %s ORDER BY created_at, id",
         (incident_id,),
     ).fetchall()
+    incident["decisions"] = decisions(connection, incident_id)
     return incident
+
+
+def decisions(
+    connection: psycopg.Connection, incident_id: UUID
+) -> list[dict[str, Any]]:
+    return connection.execute(
+        "SELECT a.id, a.proposal_id, a.incident_id, a.decision, u.name AS approver,"
+        " a.approver_role, a.proposal_hash, a.head_sha, a.reason, a.created_at"
+        " FROM approvals a JOIN users u ON u.id = a.approver_id"
+        " WHERE a.incident_id = %s ORDER BY a.created_at, a.id",
+        (incident_id,),
+    ).fetchall()
 
 
 def audit_entries(connection: psycopg.Connection) -> list[dict[str, Any]]:

@@ -6,15 +6,20 @@ your machine, and fail in CI, where a skip would hide a broken setup.
 
 import os
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from typing import Any
 
 import psycopg
 import pytest
 from agent.propose import load_settings
 from agent.rag.store import DEFAULT_URL
+from backend.app import create_app
 from backend.db import init_db
+from backend.runner import Diagnose
+from fastapi.testclient import TestClient
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
+from support import add_user
 
 
 def _url(database: str) -> str:
@@ -57,3 +62,16 @@ def database_url(template_database: str) -> Iterator[str]:
         admin.execute(
             sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name))
         )
+
+
+@pytest.fixture
+def make(database_url: str) -> Callable[..., TestClient]:
+    def build(diagnose: Diagnose, **options: Any) -> TestClient:
+        app = create_app(database_url, diagnose, **options)
+        # Errors become 500 answers, as they would for a real caller. The client
+        # is logged in as an investigator who started the incidents
+        client = TestClient(app, raise_server_exceptions=False)
+        client.headers.update(add_user(database_url, "ida", "investigator"))
+        return client
+
+    return build

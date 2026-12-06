@@ -1,28 +1,62 @@
-"""The API. There is no approval or execution here (M5): it only starts the agent,
-keeps what it found, and writes down every action."""
+"""The API. Every endpoint needs a token. It can approve or reject a proposal, but
+there is no execution here (M5): it only starts the agent, keeps what it found,
+records who decided, and writes down every action."""
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from datetime import timedelta
 from typing import Annotated
 from uuid import UUID
 
 from agent.propose import load_settings
 from agent.rag.store import DEFAULT_URL
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from backend import store
+from backend import approvals, store
+from backend.approvals import HeadCommit, Refusal, User
 from backend.db import connect, init_db
-from backend.runner import Diagnose, run_agent
-from backend.schemas import IncidentDetail, IncidentSummary, NewIncident
+from backend.runner import Diagnose, run_agent, run_head_commit
+from backend.schemas import (
+    Approve,
+    DecisionOut,
+    IncidentDetail,
+    IncidentSummary,
+    NewIncident,
+    Reject,
+)
 
 logger = logging.getLogger(__name__)
 
+# Roles grow in power from left to right. Deciding is the one exception (below)
+READ = {"viewer", "investigator", "approver", "admin"}
+INVESTIGATE = READ - {"viewer"}
+# Exactly "approver": an admin manages users and should not also sign off fixes
+DECIDE = {"approver"}
+DEFAULT_TTL_MINUTES = 30
+
+
+def approval_ttl(setting: str | None) -> timedelta:
+    minutes = int(setting) if setting else DEFAULT_TTL_MINUTES
+    if minutes < 1:
+        raise ValueError("APPROVAL_TTL_MINUTES must be 1 or more")
+    return timedelta(minutes=minutes)
+
 
 def create_app(
-    database_url: str | None = None, diagnose: Diagnose = run_agent
+    database_url: str | None = None,
+    diagnose: Diagnose = run_agent,
+    live_head: HeadCommit = run_head_commit,
+    approval_ttl_minutes: int | None = None,
 ) -> FastAPI:
-    url = database_url or load_settings().get("DATABASE_URL") or DEFAULT_URL
+    settings = load_settings()
+    url = database_url or settings.get("DATABASE_URL") or DEFAULT_URL
+    ttl = approval_ttl(
+        str(approval_ttl_minutes)
+        if approval_ttl_minutes is not None
+        else settings.get("APPROVAL_TTL_MINUTES")
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -30,15 +64,77 @@ def create_app(
         yield
 
     app = FastAPI(title="PipelineMedic", lifespan=lifespan)
+    bearer = HTTPBearer(auto_error=False)
+
+    def needs(roles: set[str]) -> Callable[..., User]:
+        def check(
+            request: Request,
+            credentials: Annotated[
+                HTTPAuthorizationCredentials | None, Depends(bearer)
+            ],
+        ) -> User:
+            where = {"method": request.method, "path": request.url.path}
+            with connect(url) as connection:
+                row = (
+                    store.find_user(connection, credentials.credentials)
+                    if credentials
+                    else None
+                )
+                if row is None:
+                    reason = "missing" if credentials is None else "invalid"
+                    store.audit(
+                        connection,
+                        "auth.failed",
+                        actor=store.UNKNOWN,
+                        reason=reason,
+                        **where,
+                    )
+                elif row["role"] not in roles:
+                    store.audit(
+                        connection,
+                        "auth.forbidden",
+                        actor=row["name"],
+                        role=row["role"],
+                        needs=sorted(roles),
+                        **where,
+                    )
+            # Raised after the block, so that the audit row is committed first
+            if row is None:
+                raise HTTPException(
+                    status_code=401,
+                    detail="a valid token is required",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+            if row["role"] not in roles:
+                raise HTTPException(status_code=403, detail="your role cannot do this")
+            return User(row["id"], row["name"], row["role"])
+
+        return check
+
+    reader = Depends(needs(READ))
+    investigator = Depends(needs(INVESTIGATE))
+    decider = Depends(needs(DECIDE))
+
+    def refused(refusal: Refusal) -> HTTPException:
+        detail = {"code": refusal.code, "message": refusal.message}
+        return HTTPException(status_code=refusal.status, detail=detail)
 
     # Plain "def" endpoints: FastAPI runs them in worker threads, so a slow agent
     # run does not block the other requests.
     @app.post("/incidents", status_code=201)
-    def create_incident(body: NewIncident) -> IncidentSummary:
+    def create_incident(
+        body: NewIncident, user: Annotated[User, investigator]
+    ) -> IncidentSummary:
         with connect(url) as connection:
-            incident_id = store.create_incident(connection, body.pr_number)
-            store.audit(connection, "incident.created", incident_id, pr=body.pr_number)
-            store.audit(connection, "diagnosis.started", incident_id)
+            incident_id = store.create_incident(connection, body.pr_number, user.id)
+            store.audit(
+                connection,
+                "incident.created",
+                incident_id,
+                actor=user.name,
+                pr=body.pr_number,
+            )
+            store.audit(connection, "diagnosis.started", incident_id, actor=user.name)
         try:
             record = diagnose(body.pr_number)
             with connect(url) as connection:
@@ -54,6 +150,7 @@ def create_app(
                     connection,
                     "proposal.stored",
                     incident_id,
+                    actor=user.name,
                     proposal_id=str(proposal_id),
                     outcome=record["outcome"],
                     runbook_id=record["runbook_id"],
@@ -63,6 +160,7 @@ def create_app(
                     connection,
                     "diagnosis.finished",
                     incident_id,
+                    actor=user.name,
                     outcome=record["outcome"],
                 )
         except Exception as error:  # noqa: BLE001 - any failure is recorded
@@ -73,33 +171,92 @@ def create_app(
                 store.finish_incident(
                     connection, incident_id, "failed", f"agent failed ({name})", None
                 )
-                store.audit(connection, "diagnosis.failed", incident_id, error=name)
+                store.audit(
+                    connection,
+                    "diagnosis.failed",
+                    incident_id,
+                    actor=user.name,
+                    error=name,
+                )
             raise HTTPException(
                 status_code=502,
                 detail={"incident_id": str(incident_id), "status": "failed"},
             ) from None
-        return _get(incident_id, audited=False)
+        return _get(incident_id, user, audited=False)
 
     @app.get("/incidents")
     def list_incidents(
+        user: Annotated[User, reader],
         limit: Annotated[int, Query(ge=1, le=200)] = 50,
         offset: Annotated[int, Query(ge=0)] = 0,
     ) -> list[IncidentSummary]:
         with connect(url) as connection:
-            store.audit(connection, "incident.listed", limit=limit, offset=offset)
+            store.audit(
+                connection,
+                "incident.listed",
+                actor=user.name,
+                limit=limit,
+                offset=offset,
+            )
             rows = store.list_incidents(connection, limit, offset)
         return [IncidentSummary(**row) for row in rows]
 
     @app.get("/incidents/{incident_id}")
-    def get_incident(incident_id: UUID) -> IncidentDetail:
-        return _get(incident_id, audited=True)
+    def get_incident(
+        incident_id: UUID, user: Annotated[User, reader]
+    ) -> IncidentDetail:
+        return _get(incident_id, user, audited=True)
 
-    def _get(incident_id: UUID, *, audited: bool) -> IncidentDetail:
+    @app.post("/incidents/{incident_id}/approve")
+    def approve_proposal(
+        incident_id: UUID,
+        body: Approve,
+        response: Response,
+        user: Annotated[User, decider],
+    ) -> DecisionOut:
+        with connect(url) as connection:
+            result = approvals.approve(
+                connection,
+                incident_id,
+                body.proposal_id,
+                body.proposal_hash,
+                user,
+                ttl,
+                live_head,
+            )
+        if isinstance(result, Refusal):
+            raise refused(result)
+        decision, is_new = result
+        # The same approval a second time is not a new one
+        response.status_code = 201 if is_new else 200
+        return DecisionOut(**decision)
+
+    @app.post("/incidents/{incident_id}/reject")
+    def reject_proposal(
+        incident_id: UUID,
+        body: Reject,
+        response: Response,
+        user: Annotated[User, decider],
+    ) -> DecisionOut:
+        with connect(url) as connection:
+            result = approvals.reject(connection, incident_id, body.reason, user)
+        if isinstance(result, Refusal):
+            raise refused(result)
+        decision, is_new = result
+        response.status_code = 201 if is_new else 200
+        return DecisionOut(**decision)
+
+    def _get(incident_id: UUID, user: User, *, audited: bool) -> IncidentDetail:
         with connect(url) as connection:
             incident = store.get_incident(connection, incident_id)
             if audited:
                 action = "incident.viewed" if incident else "incident.not_found"
-                store.audit(connection, action, incident_id if incident else None)
+                store.audit(
+                    connection,
+                    action,
+                    incident_id if incident else None,
+                    actor=user.name,
+                )
         if incident is None:
             raise HTTPException(status_code=404, detail="incident not found")
         return IncidentDetail(**incident)

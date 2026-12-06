@@ -1,11 +1,32 @@
-"""The database: three tables, created if they are missing."""
+"""The database: five tables, created if they are missing."""
 
 import psycopg
 from psycopg.rows import dict_row
 
-STATUSES = ("running", "proposed", "escalated", "rejected", "failed")
+ROLES = ("viewer", "investigator", "approver", "admin")
+# "rejected" is the guardrail refusing the fix; "declined" is a person refusing it
+STATUSES = (
+    "running",
+    "proposed",
+    "escalated",
+    "rejected",
+    "failed",
+    "approved",
+    "declined",
+)
+# A proposal's own state. "blocked" is the guardrail, "rejected" is a person
+PROPOSAL_STATUSES = ("proposed", "escalated", "blocked", "approved", "rejected")
 
 SCHEMA = f"""
+-- Only the hash of a token is kept, so a database leak gives no way in
+CREATE TABLE IF NOT EXISTS users (
+    id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    name        text NOT NULL UNIQUE,
+    role        text NOT NULL CHECK (role IN {ROLES}),
+    token_hash  text NOT NULL UNIQUE,
+    created_at  timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS incidents (
     id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     pr_number   integer NOT NULL CHECK (pr_number > 0),
@@ -33,10 +54,35 @@ CREATE TABLE IF NOT EXISTS proposals (
 );
 CREATE INDEX IF NOT EXISTS proposals_incident ON proposals(incident_id);
 
+-- Databases made before M3-2 have no such columns, and no migration tool yet
+ALTER TABLE incidents ADD COLUMN IF NOT EXISTS created_by uuid REFERENCES users(id);
+ALTER TABLE incidents DROP CONSTRAINT IF EXISTS incidents_status_check;
+ALTER TABLE incidents ADD CONSTRAINT incidents_status_check CHECK (status IN {STATUSES});
+ALTER TABLE proposals ADD COLUMN IF NOT EXISTS status text;
+UPDATE proposals SET status = CASE outcome WHEN 'rejected' THEN 'blocked' ELSE outcome END
+    WHERE status IS NULL;
+ALTER TABLE proposals ALTER COLUMN status SET NOT NULL;
+ALTER TABLE proposals DROP CONSTRAINT IF EXISTS proposals_status_check;
+ALTER TABLE proposals ADD CONSTRAINT proposals_status_check CHECK (status IN {PROPOSAL_STATUSES});
+
+-- One decision per proposal. The UNIQUE is the last guard against two approvals
+CREATE TABLE IF NOT EXISTS approvals (
+    id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    proposal_id    uuid NOT NULL UNIQUE REFERENCES proposals(id),
+    incident_id    uuid NOT NULL REFERENCES incidents(id),
+    decision       text NOT NULL CHECK (decision IN ('approved', 'rejected')),
+    approver_id    uuid NOT NULL REFERENCES users(id),
+    approver_role  text NOT NULL,
+    proposal_hash  text NOT NULL,
+    head_sha       text NOT NULL,
+    reason         text NOT NULL DEFAULT '',
+    created_at     timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS audit_log (
     id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     time         timestamptz NOT NULL DEFAULT now(),
-    actor        text NOT NULL,
+    actor        text NOT NULL,  -- a user name, or "unknown" before a token is checked
     action       text NOT NULL,
     incident_id  uuid,
     details      jsonb NOT NULL DEFAULT '{{}}'

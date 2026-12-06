@@ -10,6 +10,9 @@ dependencies = [
     "uvicorn>=0.34",
 ]
 
+[project.scripts]
+medic-admin = "backend.admin:run"
+
 [tool.uv.sources]
 agent = { workspace = true }
 
