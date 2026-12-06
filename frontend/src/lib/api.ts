@@ -45,6 +45,45 @@ export async function checkToken(
   }
 }
 
+export type GitHubSignIn =
+  | { kind: "ok"; sessionToken: string }
+  | { kind: "refused" | "invalid" | "unreachable" | "failed" };
+
+// Hands GitHub's access token to the API, which checks it with GitHub itself.
+// No Authorization header: nobody is signed in yet.
+export async function signInWithGitHub(accessToken: string): Promise<GitHubSignIn> {
+  try {
+    const response = await fetch(`${apiUrl()}/auth/github`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ access_token: accessToken }),
+      cache: "no-store",
+    });
+    if (response.status === 403) return { kind: "refused" };
+    if (response.status === 401) return { kind: "invalid" };
+    if (response.status !== 201) return { kind: "failed" };
+    const data = (await response.json()) as { session_token?: unknown };
+    return typeof data.session_token === "string"
+      ? { kind: "ok", sessionToken: data.session_token }
+      : { kind: "failed" };
+  } catch {
+    return { kind: "unreachable" };
+  }
+}
+
+// Ends the session on the server as well, so a copied cookie stops working
+export async function signOutOnServer(token: string): Promise<void> {
+  try {
+    await fetch(`${apiUrl()}/auth/logout`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    });
+  } catch {
+    // The cookie is deleted anyway; the session still ends by itself after 8 hours
+  }
+}
+
 // The only way pages read the API. The token comes from the cookie, on the server.
 export async function apiGet<T>(path: string): Promise<T> {
   const token = await readToken();

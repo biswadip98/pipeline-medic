@@ -4,9 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { IDLE, type ActionState } from "@/lib/action-state";
-import { apiPost, checkToken } from "@/lib/api";
+import { apiPost, checkToken, signOutOnServer } from "@/lib/api";
 import { refusalMessage } from "@/lib/refusal";
-import { clearToken, saveToken } from "@/lib/session";
+import { clearToken, readToken, saveToken } from "@/lib/session";
 
 export interface LoginState {
   error: string | null;
@@ -33,6 +33,8 @@ export async function login(
 }
 
 export async function logout(): Promise<void> {
+  const token = await readToken();
+  if (token) await signOutOnServer(token);
   await clearToken();
   redirect("/login");
 }

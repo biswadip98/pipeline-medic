@@ -1,4 +1,4 @@
-"""The database: five tables, created if they are missing."""
+"""The database: six tables, created if they are missing."""
 
 import psycopg
 from psycopg.rows import dict_row
@@ -30,6 +30,20 @@ CREATE TABLE IF NOT EXISTS users (
     token_hash  text NOT NULL UNIQUE,
     created_at  timestamptz NOT NULL DEFAULT now()
 );
+
+-- Sign in with GitHub (D38): the numeric id is what is trusted, because a login
+-- name can be renamed and then taken by someone else
+ALTER TABLE users ADD COLUMN IF NOT EXISTS github_id bigint UNIQUE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS github_login text;
+
+-- A session is a random token that expires; only its hash is kept, like an API token
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash  text PRIMARY KEY,
+    user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    expires_at  timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
 
 CREATE TABLE IF NOT EXISTS incidents (
     id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),

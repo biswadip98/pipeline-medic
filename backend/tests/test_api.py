@@ -195,6 +195,7 @@ def test_the_schema_can_be_created_twice(database_url: str) -> None:
         "executions",
         "incidents",
         "proposals",
+        "sessions",
         "users",
     ]
 

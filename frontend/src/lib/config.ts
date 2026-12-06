@@ -9,3 +9,27 @@ export function apiUrl(): string {
 export function cookieSecure(): boolean {
   return process.env.COOKIE_SECURE === "true";
 }
+
+const DEFAULT_REDIRECT = "http://127.0.0.1:3000/api/auth/github/callback";
+
+// Fixed in settings, never taken from the request's Host header, so a forged
+// header cannot send a person (or a code) somewhere else
+export function oauthRedirectUri(): string {
+  return process.env.GITHUB_OAUTH_REDIRECT_URI || DEFAULT_REDIRECT;
+}
+
+export function dashboardUrl(path: string): URL {
+  return new URL(path, oauthRedirectUri());
+}
+
+export interface OAuthApp {
+  clientId: string;
+  clientSecret: string;
+}
+
+// null when GitHub sign-in is not set up: the button then says so instead of failing later
+export function githubApp(): OAuthApp | null {
+  const clientId = process.env.GITHUB_OAUTH_CLIENT_ID;
+  const clientSecret = process.env.GITHUB_OAUTH_CLIENT_SECRET;
+  return clientId && clientSecret ? { clientId, clientSecret } : null;
+}
