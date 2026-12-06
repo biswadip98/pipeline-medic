@@ -7,6 +7,7 @@ import pytest
 from agent.proposal import escalation
 from agent.propose import ask, load_settings, propose
 from agent.providers import (
+    GroqProvider,
     Message,
     MockProvider,
     OpenRouterProvider,
@@ -50,7 +51,7 @@ def test_openrouter_is_chosen_by_name() -> None:
 @pytest.mark.parametrize(
     ("change", "message"),
     [
-        ({"LLM_PROVIDER": "bedrock"}, "mock or openrouter"),
+        ({"LLM_PROVIDER": "bedrock"}, "mock, openrouter or groq"),
         ({"OPENROUTER_API_KEY": ""}, "not set"),
         ({"OPENROUTER_API_KEY": "two words"}, "invalid characters"),
         ({"OPENROUTER_MODEL": ""}, "free model"),
@@ -140,6 +141,82 @@ def test_openrouter_network_failure_escalates() -> None:
 
     result = ask(openrouter(handler), "log")
     assert result.escalate and "ConnectTimeout" in result.reason
+
+
+GROQ = {
+    "LLM_PROVIDER": "groq",
+    "GROQ_API_KEY": "test-key",
+    "GROQ_MODEL": "openai/gpt-oss-20b",
+}
+
+
+def groq(handler: Callable[[httpx.Request], httpx.Response]) -> GroqProvider:
+    return GroqProvider("test-key", "openai/gpt-oss-20b", httpx.MockTransport(handler))
+
+
+def test_groq_is_chosen_by_name() -> None:
+    assert isinstance(build_provider(GROQ), GroqProvider)
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"GROQ_API_KEY": ""}, "GROQ_API_KEY is not set"),
+        ({"GROQ_API_KEY": "two words"}, "invalid characters"),
+        ({"GROQ_MODEL": ""}, "GROQ_MODEL"),
+        ({"GROQ_MODEL": "a b"}, "GROQ_MODEL"),
+        ({"GROQ_MODEL": "../x"}, "GROQ_MODEL"),
+    ],
+)
+def test_bad_groq_settings_escalate(change: dict[str, str], message: str) -> None:
+    result = propose("log", GROQ | change)
+    assert result.escalate and message in result.reason
+
+
+def test_groq_sends_the_key_the_model_and_asks_for_json() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"choices": [{"message": {"content": GOOD}}]})
+
+    assert ask(groq(handler), "log").reason == "from the model"
+    body = json.loads(seen[0].content)
+    assert seen[0].url.host == "api.groq.com"
+    assert seen[0].headers["Authorization"] == "Bearer test-key"
+    assert body["model"] == "openai/gpt-oss-20b"
+    assert body["response_format"] == {"type": "json_object"}
+
+
+def test_a_groq_rate_limit_says_so_and_escalates_after_one_retry() -> None:
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(429, headers={"retry-after": "12"})
+
+    result = ask(groq(handler), "log")
+    assert result.escalate and len(calls) == 2
+    assert "Groq rate limit reached (HTTP 429)" in result.reason
+    assert "about 12 seconds" in result.reason
+
+
+def test_a_hostile_retry_after_is_not_repeated() -> None:
+    response = httpx.Response(429, headers={"retry-after": "5\x1b[2J secret"})
+    result = ask(groq(lambda request: response), "log")
+    assert "429" in result.reason and "secret" not in result.reason
+
+
+def test_groq_recovers_from_one_bad_reply() -> None:
+    replies = iter(["not json", GOOD])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        content = next(replies)
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": content}}]}
+        )
+
+    assert ask(groq(handler), "log").reason == "from the model"
 
 
 def test_environment_wins_over_env_file(

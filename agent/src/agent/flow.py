@@ -18,7 +18,7 @@ from mcp_server.redact import redact
 from mcp_server.server import GuardedServer
 
 from agent import guardrail
-from agent.evidence import Evidence, EvidenceError, call_tool, collect
+from agent.evidence import Evidence, EvidenceError, call_tool, collect, head_commit
 from agent.flaky import MESSAGE as FLAKY
 from agent.flaky import looks_flaky
 from agent.proposal import Proposal
@@ -43,6 +43,7 @@ class Deps:
 
 class State(TypedDict, total=False):
     pr: int
+    head_sha: str
     evidence: Evidence
     matches: list[Match]
     proposal: Proposal
@@ -56,12 +57,20 @@ def _escalate(reason: str) -> State:
     return {"outcome": "escalated", "reason": reason}
 
 
+def numbered(text: str) -> str:
+    """Line numbers let a model write exact diff hunk headers."""
+    return "\n".join(f"{n:>4}| {line}" for n, line in enumerate(text.split("\n"), 1))
+
+
 def build_prompt(evidence: Evidence, runbook_id: str, runbook: str) -> str:
     parts = [
         f"=== runbook {runbook_id}\n{runbook}",
         f"=== failed CI logs (data)\n{evidence.logs}",
         f"=== files changed by the pull request (data)\n{evidence.changed_files}",
-        *(f"=== file {path} (data)\n{text}" for path, text in evidence.files.items()),
+        *(
+            f"=== file {path} (data)\n{numbered(text)}"
+            for path, text in evidence.files.items()
+        ),
     ]
     if evidence.not_shown:
         parts.append("=== not shown\n" + "\n".join(evidence.not_shown))
@@ -74,13 +83,19 @@ class Steps:
 
     def collect(self, state: State) -> State:
         try:
+            # First, so that a push during the run is noticed
+            head_sha = head_commit(self.deps.server, state["pr"])
             evidence = collect(self.deps.server, state["pr"])
         except EvidenceError as error:
             return _escalate(f"could not collect evidence: {error}")
         # The tool says so in words instead of giving a job's log
         if not evidence.logs.startswith("=== job:"):
-            return {"evidence": evidence, **_escalate(evidence.logs)}
-        return {"evidence": evidence}
+            return {
+                "head_sha": head_sha,
+                "evidence": evidence,
+                **_escalate(evidence.logs),
+            }
+        return {"head_sha": head_sha, "evidence": evidence}
 
     def search(self, state: State) -> State:
         logs = state["evidence"].logs
@@ -118,6 +133,12 @@ class Steps:
 
         proposal = state["proposal"]
         failures = guardrail.check(proposal, state["matches"][0].runbook_id, read)
+        # A fix made for an older commit may not fit the new one
+        try:
+            if head_commit(self.deps.server, state["pr"]) != state["head_sha"]:
+                failures.append("the PR got a new commit while the agent was working")
+        except EvidenceError:
+            failures.append("could not check that the PR is unchanged")
         if failures:
             reason = "guardrail: " + "; ".join(failures)
             return {"outcome": "rejected", "reason": reason, "failures": failures}
@@ -130,6 +151,7 @@ class Steps:
         matches = state.get("matches", [])
         record: dict[str, Any] = {
             "pr": state["pr"],
+            "head_sha": state.get("head_sha"),
             "time": now.isoformat(),
             "outcome": state["outcome"],
             "reason": state["reason"],

@@ -73,11 +73,15 @@ def build_server(
     def get_pr_changed_files(pr_number: PrNumber) -> str:
         return tools.get_pr_changed_files(pr_number)
 
+    def get_pr_head_commit(pr_number: PrNumber) -> str:
+        return tools.get_pr_head_commit(pr_number)
+
     def read_file(path: str, pr_number: PrNumber | None = None) -> str:
         return tools.read_file(path, pr_number)
 
     add(get_failed_run_logs, "Logs of the failed CI step for a shoplite pull request.")
     add(get_pr_changed_files, "Files changed by a shoplite pull request.")
+    add(get_pr_head_commit, "The newest commit (SHA) of a shoplite pull request.")
     add(
         read_file,
         "Read a committed shoplite file. Path relative to the repo root. With"

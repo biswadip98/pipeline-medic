@@ -33,13 +33,17 @@ on a temporary copy of the PR's files.
 
 **Limits**
 - With the default `mock` provider every run escalates: no model is asked.
-- With `openrouter`, redacted logs and code are sent to that service.
+- With `openrouter` or `groq`, redacted logs and code are sent to that service.
+- `groq` needs `GROQ_API_KEY` and `GROQ_MODEL` in `.env`; `LLM_PROVIDER=groq` picks it.
+  A 429 means its rate limit: wait a little and run again.
 - A fix cannot add or delete files, and most lockfile changes exceed 50 lines.
 - The guardrail cannot tell whether a fix is right, for example one that weakens
   a test. A human has to read it.
 - The flaky check is a rule of thumb on words such as `perf_counter`.
-- The result does not record the commit it was made from. A push during or after
-  a run makes it out of date.
+- The result records the PR's head commit. A push during the run makes the fix
+  `rejected`; a push after it makes the result out of date.
+- A fix cannot carry a lockfile, so changes to `pyproject.toml` or `package.json`
+  still need `uv lock` or `npm install` by a human. See `docs/agent-results.md`.
 
 ## Runbook search
 

@@ -1,13 +1,15 @@
 """Where the answer comes from. LLM_PROVIDER picks one."""
 
+import re
 from collections.abc import Mapping
-from typing import Protocol
+from typing import ClassVar, Protocol
 
 import httpx
 
 from agent.proposal import escalation
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 TIMEOUT_SECONDS = 60.0
 
 Message = dict[str, str]
@@ -30,21 +32,28 @@ class MockProvider:
         return escalation("mock provider: no model was asked").model_dump_json()
 
 
-class OpenRouterProvider:
+def _check_key(name: str, api_key: str) -> None:
+    if not api_key:
+        raise ProviderError(f"{name} is not set")
+    # A stray space or newline would end up in an HTTP header
+    if not (api_key.isascii() and api_key.isprintable() and " " not in api_key):
+        raise ProviderError(f"{name} has invalid characters")
+
+
+class ChatProvider:
+    """Any service with the OpenAI-style /chat/completions API."""
+
+    url = ""
+    label = ""
+    # Added to every request body, such as a switch for JSON-only answers
+    extra: ClassVar[dict[str, object]] = {}
+
     def __init__(
         self,
         api_key: str,
         model: str,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
-        if not api_key:
-            raise ProviderError("OPENROUTER_API_KEY is not set")
-        # A stray space or newline would end up in an HTTP header
-        if not (api_key.isascii() and api_key.isprintable() and " " not in api_key):
-            raise ProviderError("OPENROUTER_API_KEY has invalid characters")
-        # Free models only, so that a typo in .env can never cost money
-        if not (model.endswith(":free") or model == "openrouter/free"):
-            raise ProviderError("OPENROUTER_MODEL must be a free model (ends in :free)")
         self._api_key = api_key
         self.model = model
         self._transport = transport
@@ -55,21 +64,71 @@ class OpenRouterProvider:
                 transport=self._transport, timeout=TIMEOUT_SECONDS
             ) as client:
                 response = client.post(
-                    OPENROUTER_URL,
+                    self.url,
                     headers={"Authorization": f"Bearer {self._api_key}"},
-                    json={"model": self.model, "messages": messages},
+                    json={"model": self.model, "messages": messages, **self.extra},
                 )
         except httpx.HTTPError as error:
             raise ProviderError(f"request failed: {type(error).__name__}") from error
+        if response.status_code == 429:
+            raise ProviderError(self._rate_limited(response))
         if response.status_code != 200:
-            raise ProviderError(f"OpenRouter returned HTTP {response.status_code}")
+            raise ProviderError(f"{self.label} returned HTTP {response.status_code}")
         try:
             content = response.json()["choices"][0]["message"]["content"]
         except (ValueError, LookupError, TypeError) as error:
-            raise ProviderError("OpenRouter reply had no message") from error
+            raise ProviderError(f"{self.label} reply had no message") from error
         if not isinstance(content, str):
-            raise ProviderError("OpenRouter reply had no message")
+            raise ProviderError(f"{self.label} reply had no message")
         return content
+
+    def _rate_limited(self, response: httpx.Response) -> str:
+        message = f"{self.label} rate limit reached (HTTP 429): wait and run again"
+        wait = response.headers.get("retry-after", "")
+        # Digits only: a header is outside text and must not reach the output as is
+        if wait.isascii() and wait.isdigit() and len(wait) <= 5:
+            message += f" in about {wait} seconds"
+        return message
+
+
+class OpenRouterProvider(ChatProvider):
+    url = OPENROUTER_URL
+    label = "OpenRouter"
+
+    def __init__(
+        self,
+        api_key: str,
+        model: str,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        _check_key("OPENROUTER_API_KEY", api_key)
+        # Free models only, so that a typo in .env can never cost money
+        if not (model.endswith(":free") or model == "openrouter/free"):
+            raise ProviderError("OPENROUTER_MODEL must be a free model (ends in :free)")
+        super().__init__(api_key, model, transport)
+
+
+class GroqProvider(ChatProvider):
+    """Groq's API. Free use is a feature of the account's plan, not of the model."""
+
+    url = GROQ_URL
+    label = "Groq"
+    # JSON mode: the service only returns text that is a valid JSON object
+    extra: ClassVar[dict[str, object]] = {
+        "response_format": {"type": "json_object"},
+        "temperature": 0,
+    }
+
+    def __init__(
+        self,
+        api_key: str,
+        model: str,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        _check_key("GROQ_API_KEY", api_key)
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}", model):
+            raise ProviderError("GROQ_MODEL is not set or has invalid characters")
+        super().__init__(api_key, model, transport)
 
 
 def build_provider(settings: Mapping[str, str | None]) -> Provider:
@@ -82,4 +141,9 @@ def build_provider(settings: Mapping[str, str | None]) -> Provider:
             api_key=(settings.get("OPENROUTER_API_KEY") or "").strip(),
             model=(settings.get("OPENROUTER_MODEL") or "").strip(),
         )
-    raise ProviderError("LLM_PROVIDER must be mock or openrouter")
+    if name == "groq":
+        return GroqProvider(
+            api_key=(settings.get("GROQ_API_KEY") or "").strip(),
+            model=(settings.get("GROQ_MODEL") or "").strip(),
+        )
+    raise ProviderError("LLM_PROVIDER must be mock, openrouter or groq")
