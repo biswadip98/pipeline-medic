@@ -4,7 +4,6 @@
 
 ## First steps
 - Rotate the tokens of `bagha` and `jetha` (`uv run medic-admin rotate-token --name <name>`), run in your own terminal, not in a chat
-- Incident page: approve and reject buttons (the dashboard is read-only for now)
 - Replace tokens with GitHub login, mapped to the same four roles (D31)
 
 ## Done
@@ -49,6 +48,10 @@
   - Tested with 21 component and security tests, and by hand against the real API and database. Not looked at in a real browser by me (no screenshot tool): please open it and check the look
   - `make lint` and `make test` now include the frontend, and so does CI
   - Restart `make api` to get the new endpoint: the API already running on port 8000 is the old code
+- M4-2 Dashboard actions (D36): "Report incident" form (investigator and above), Approve and Reject (reason) for approvers only, one click then locked, backend refusals shown as they are; `GET /me` added
+  - Also fixed: the runbook shows in the list, times in the browser's local time, the reason shown once
+  - 52 frontend tests (server actions, role hiding, double click) and 450 Python tests. Checked by hand on the real API as a viewer only: no report form, no buttons. Not tried end to end as investigator or approver (that needs a real agent run on GitHub)
+  - Still open for M4: GitHub login instead of pasted tokens
 
 ## Next
 - M5 (trimmed, D34): merge after approval, re-run CI, mem0 writes on green, resume the CI watch after a restart

@@ -1,13 +1,28 @@
-// Fixed to UTC so that the same time reads the same everywhere
-const TIME = new Intl.DateTimeFormat("en-GB", {
+const OPTIONS: Intl.DateTimeFormatOptions = {
   dateStyle: "medium",
   timeStyle: "medium",
-  timeZone: "UTC",
-});
+};
 
-export function formatTime(iso: string): string {
+function parse(iso: string): Date | null {
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : `${TIME.format(date)} UTC`;
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+// The server cannot know the visitor's time zone, so it writes UTC
+export function formatUtc(iso: string): string {
+  const date = parse(iso);
+  if (!date) return iso;
+  return `${new Intl.DateTimeFormat("en-GB", { ...OPTIONS, timeZone: "UTC" }).format(date)} UTC`;
+}
+
+// In the browser: the visitor's own time zone, with its short name
+export function formatLocal(iso: string): string {
+  const date = parse(iso);
+  if (!date) return iso;
+  const zone = new Intl.DateTimeFormat("en-GB", { timeZoneName: "short" })
+    .formatToParts(date)
+    .find((part) => part.type === "timeZoneName")?.value;
+  return `${new Intl.DateTimeFormat("en-GB", OPTIONS).format(date)} ${zone ?? ""}`.trim();
 }
 
 export function shortHash(value: string | null | undefined): string {

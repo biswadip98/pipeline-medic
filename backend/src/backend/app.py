@@ -33,6 +33,7 @@ from backend.schemas import (
     DecisionOut,
     IncidentDetail,
     IncidentSummary,
+    MeOut,
     NewIncident,
     Reject,
 )
@@ -220,6 +221,14 @@ def create_app(
         incident_id: UUID, user: Annotated[User, reader]
     ) -> IncidentDetail:
         return _get(incident_id, user, audited=True)
+
+    # Lets the dashboard hide buttons that this role cannot use. Only a hint:
+    # every endpoint still checks the role itself
+    @app.get("/me")
+    def me(user: Annotated[User, reader]) -> MeOut:
+        with connect(url) as connection:
+            store.audit(connection, "session.checked", actor=user.name)
+        return MeOut(name=user.name, role=user.role)
 
     @app.get("/incidents/{incident_id}/audit")
     def get_incident_audit(

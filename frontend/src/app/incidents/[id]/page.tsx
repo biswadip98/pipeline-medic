@@ -2,14 +2,16 @@ import { StatusBadge } from "@/components/status-badge";
 import {
   Approvals,
   AuditTimeline,
+  Decision,
   ExecutionPanel,
   Guardrail,
   Matches,
   ProposedFix,
   RootCause,
 } from "@/components/incident/sections";
-import { apiGet } from "@/lib/api";
-import { formatTime, shortHash } from "@/lib/format";
+import { apiGet, getMe } from "@/lib/api";
+import { LocalTime } from "@/components/local-time";
+import { shortHash } from "@/lib/format";
 import type { AuditEntry, IncidentDetail } from "@/lib/types";
 import Link from "next/link";
 
@@ -22,12 +24,17 @@ export default async function IncidentPage({
 }) {
   const { id } = await params;
   const encoded = encodeURIComponent(id);
-  const [incident, audit] = await Promise.all([
+  const [incident, audit, me] = await Promise.all([
     apiGet<IncidentDetail>(`/incidents/${encoded}`),
     apiGet<AuditEntry[]>(`/incidents/${encoded}/audit`),
+    getMe(),
   ]);
   // The newest proposal is the one in force
   const proposal = incident.proposals.at(-1);
+  // Root Cause already shows the model's reason; show this one only when it
+  // says something else (for example, why an execution failed)
+  const modelReason = proposal?.proposal?.reason ?? proposal?.reason;
+  const showReason = incident.reason !== "" && incident.reason !== modelReason;
   return (
     <div className="space-y-6">
       <div className="space-y-2">
@@ -43,10 +50,12 @@ export default async function IncidentPage({
           </h1>
           <StatusBadge status={incident.status} />
         </div>
-        <p className="break-words text-sm text-muted-foreground">{incident.reason}</p>
+        {showReason ? (
+          <p className="break-words text-sm text-muted-foreground">{incident.reason}</p>
+        ) : null}
         <p className="text-xs text-muted-foreground tabular-nums">
           Started by <span translate="no">{incident.created_by ?? "–"}</span> at{" "}
-          <time dateTime={incident.created_at}>{formatTime(incident.created_at)}</time>, PR
+          <LocalTime iso={incident.created_at} />, PR
           commit <span className="font-mono" translate="no">{shortHash(incident.head_sha)}</span>
         </p>
       </div>
@@ -54,6 +63,12 @@ export default async function IncidentPage({
       <Matches matches={proposal?.matches ?? []} />
       <ProposedFix proposal={proposal} />
       <Guardrail proposal={proposal} />
+      <Decision
+        incidentId={incident.id}
+        incidentStatus={incident.status}
+        proposal={proposal}
+        role={me.role}
+      />
       <Approvals decisions={incident.decisions} />
       <ExecutionPanel execution={incident.execution} />
       <AuditTimeline entries={audit} />

@@ -74,6 +74,11 @@ class IncidentDetail(IncidentSummary):
     execution: ExecutionOut | None = None
 
 
+class MeOut(BaseModel):
+    name: str
+    role: str
+
+
 class AuditEntryOut(BaseModel):
     id: int
     time: datetime
