@@ -101,3 +101,17 @@ class Reject(BaseModel):
     reason: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)
     ]
+
+
+class GitHubSignIn(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    # GitHub's own token; the API uses it once, to ask GitHub who it belongs to
+    access_token: Annotated[str, StringConstraints(min_length=1, max_length=255)]
+
+
+class SessionOut(BaseModel):
+    session_token: str
+    expires_at: datetime
+    name: str
+    role: str

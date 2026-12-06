@@ -28,16 +28,19 @@ from backend import approvals, events, store
 from backend.approvals import HeadCommit, Refusal, User
 from backend.db import connect, init_db
 from backend.executor import Executor, real_hub
+from backend.github_login import GitHubUnavailable, Verifier, real_verifier
 from backend.runner import Diagnose, run_agent, run_head_commit
 from backend.schemas import (
     Approve,
     AuditEntryOut,
     DecisionOut,
+    GitHubSignIn,
     IncidentDetail,
     IncidentSummary,
     MeOut,
     NewIncident,
     Reject,
+    SessionOut,
 )
 
 logger = logging.getLogger(__name__)
@@ -65,6 +68,7 @@ def create_app(
     execute: Callable[[UUID], None] | None = None,
     events_poll_seconds: float = 1.0,
     events_lifetime_seconds: float = 300.0,
+    verify_github: Verifier | None = None,
 ) -> FastAPI:
     settings = load_settings()
     url = database_url or settings.get("DATABASE_URL") or DEFAULT_URL
@@ -72,6 +76,12 @@ def create_app(
         str(approval_ttl_minutes)
         if approval_ttl_minutes is not None
         else settings.get("APPROVAL_TTL_MINUTES")
+    )
+
+    # Asks GitHub who a person is. Tests pass a fake; the real one needs the OAuth app's keys
+    check_github = verify_github or real_verifier(
+        settings.get("GITHUB_OAUTH_CLIENT_ID"),
+        settings.get("GITHUB_OAUTH_CLIENT_SECRET"),
     )
 
     # Runs after an approval. By default: the real one, which talks to GitHub
@@ -225,6 +235,71 @@ def create_app(
         incident_id: UUID, user: Annotated[User, reader]
     ) -> IncidentDetail:
         return _get(incident_id, user, audited=True)
+
+    # Sign in with GitHub (D38). No token needed: the proof is GitHub's own answer
+    # about the access token, never what the dashboard says about the person
+    @app.post("/auth/github", status_code=201)
+    def github_sign_in(body: GitHubSignIn) -> SessionOut:
+        try:
+            identity = check_github(body.access_token)
+        except GitHubUnavailable:
+            raise HTTPException(
+                status_code=502, detail="GitHub could not be asked"
+            ) from None
+        with connect(url) as connection:
+            row = None
+            if identity is None:
+                store.audit(
+                    connection,
+                    "auth.failed",
+                    actor=store.UNKNOWN,
+                    reason="github_token",
+                )
+            else:
+                row = store.find_user_by_github(connection, identity.id)
+                if row is None:
+                    store.audit(
+                        connection,
+                        "auth.github_refused",
+                        actor=store.UNKNOWN,
+                        github_login=identity.login,
+                    )
+                else:
+                    session = store.create_session(connection, row["id"])
+                    store.audit(
+                        connection,
+                        "auth.github_login",
+                        actor=row["name"],
+                        github_login=identity.login,
+                    )
+        # Raised after the block, so that the audit row is committed first
+        if identity is None:
+            raise HTTPException(
+                status_code=401, detail="GitHub did not accept the token"
+            )
+        if row is None:
+            raise HTTPException(
+                status_code=403,
+                detail="this GitHub account is not linked to a PipelineMedic user",
+            )
+        return SessionOut(
+            session_token=session["token"],
+            expires_at=session["expires_at"],
+            name=row["name"],
+            role=row["role"],
+        )
+
+    # Ends the session on the server too, so a copied cookie stops working
+    @app.post("/auth/logout", status_code=204)
+    def sign_out(
+        user: Annotated[User, reader],
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+    ) -> Response:
+        with connect(url) as connection:
+            if credentials:
+                store.delete_session(connection, credentials.credentials)
+            store.audit(connection, "auth.logout", actor=user.name)
+        return Response(status_code=204)
 
     # Lets the dashboard hide buttons that this role cannot use. Only a hint:
     # every endpoint still checks the role itself

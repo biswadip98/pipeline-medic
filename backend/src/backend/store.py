@@ -12,6 +12,8 @@ from psycopg.types.json import Jsonb
 # The actor of a request whose token was missing or wrong
 UNKNOWN = "unknown"
 TOKEN_PREFIX = "pm_"
+SESSION_PREFIX = "pms_"
+SESSION_HOURS = 8
 # Listed one by one: the incident's created_by is the creator's name, not an id
 INCIDENT_COLUMNS = (
     "i.id, i.pr_number, i.head_sha, i.status, i.reason, i.created_at, i.updated_at,"
@@ -57,10 +59,55 @@ def create_user(connection: psycopg.Connection, name: str, role: str) -> str:
 
 
 def find_user(connection: psycopg.Connection, token: str) -> dict[str, Any] | None:
+    """The user of an API token, or of a session that has not expired (database clock)."""
+    hashed = hash_token(token)
     return connection.execute(
-        "SELECT id, name, role FROM users WHERE token_hash = %s",
-        (hash_token(token),),
+        "SELECT id, name, role FROM users WHERE token_hash = %s"
+        " UNION ALL"
+        " SELECT u.id, u.name, u.role FROM sessions s JOIN users u ON u.id = s.user_id"
+        " WHERE s.token_hash = %s AND s.expires_at > now()"
+        " LIMIT 1",
+        (hashed, hashed),
     ).fetchone()
+
+
+def link_github(
+    connection: psycopg.Connection, name: str, github_id: int, github_login: str
+) -> bool:
+    """Tie a user to one GitHub account. False if there is no such user."""
+    done = connection.execute(
+        "UPDATE users SET github_id = %s, github_login = %s WHERE name = %s"
+        " RETURNING id",
+        (github_id, github_login, name),
+    ).fetchone()
+    return done is not None
+
+
+def find_user_by_github(
+    connection: psycopg.Connection, github_id: int
+) -> dict[str, Any] | None:
+    return connection.execute(
+        "SELECT id, name, role FROM users WHERE github_id = %s", (github_id,)
+    ).fetchone()
+
+
+def create_session(connection: psycopg.Connection, user_id: UUID) -> dict[str, Any]:
+    """A new session token (shown once) and when it ends. Old sessions are cleared out."""
+    token = SESSION_PREFIX + secrets.token_urlsafe(32)
+    connection.execute("DELETE FROM sessions WHERE expires_at <= now()")
+    row = connection.execute(
+        "INSERT INTO sessions (token_hash, user_id, expires_at)"
+        " VALUES (%s, %s, now() + make_interval(hours => %s)) RETURNING expires_at",
+        (hash_token(token), user_id, SESSION_HOURS),
+    ).fetchone()
+    assert row is not None
+    return {"token": token, "expires_at": row["expires_at"]}
+
+
+def delete_session(connection: psycopg.Connection, token: str) -> None:
+    connection.execute(
+        "DELETE FROM sessions WHERE token_hash = %s", (hash_token(token),)
+    )
 
 
 def create_incident(

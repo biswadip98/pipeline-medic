@@ -28,6 +28,7 @@ runs the database (there is no endpoint for it, so the first admin can exist):
 ```sh
 uv run medic-admin create-user --name ada --role admin   # prints the token once
 uv run medic-admin rotate-token --name ada               # old token stops working, new one printed once
+uv run medic-admin link-github --name ada --github <login>  # lets ada sign in with GitHub
 ```
 
 Roles: `viewer` (read), `investigator` (also start incidents), `approver` (also
