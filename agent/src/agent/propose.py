@@ -10,8 +10,15 @@ from pathlib import Path
 from dotenv import dotenv_values
 from pydantic import ValidationError
 
+from agent.budget import BudgetExceeded, CallLedger
 from agent.proposal import Proposal, escalation
-from agent.providers import Message, Provider, ProviderError, build_provider
+from agent.providers import (
+    Message,
+    MockProvider,
+    Provider,
+    ProviderError,
+    build_provider,
+)
 
 ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
 ATTEMPTS = 2  # the first try and one retry
@@ -26,7 +33,9 @@ runbook_id is the ID of the runbook you were given; follow its Safe fix and Do N
 fix_diff is a unified diff that `git apply` accepts, with a/ and b/ paths from the
 repository root, ending in a newline, at most 50 lines. It may only edit existing
 files under services/, never anything in .github/. files_changed lists exactly the
-files in the diff. If you cannot do that, escalate.
+files in the diff. Never edit a lockfile (uv.lock, package-lock.json): a tool makes it
+after approval. Say in the reason when a dependency change needs one.
+If you cannot do all that, escalate.
 Every hunk header must be exact: @@ -START,COUNT +START,COUNT @@, where START is the
 line number of the hunk's first line and COUNT the number of its lines (context and
 removed lines for the old side, context and added lines for the new side). Give 3
@@ -72,6 +81,9 @@ def ask(provider: Provider, evidence: str) -> Proposal:
         try:
             reply = provider.complete(messages)
             return parse_reply(reply)
+        except BudgetExceeded as error:
+            # Asking again cannot help, and the reason is for the human to read
+            return escalation(str(error))
         except ProviderError as error:
             failure = str(error)
         except ValidationError:
@@ -86,11 +98,19 @@ def ask(provider: Provider, evidence: str) -> Proposal:
 
 
 def propose(
-    evidence: str, settings: Mapping[str, str | None] | None = None
+    evidence: str,
+    settings: Mapping[str, str | None] | None = None,
+    *,
+    incident: str = "",
+    ledger: CallLedger | None = None,
 ) -> Proposal:
     try:
         settings = load_settings() if settings is None else settings
-        return ask(build_provider(settings), evidence)
+        provider = build_provider(settings)
+        # The mock asks no model, so there is nothing to count
+        if ledger is not None and not isinstance(provider, MockProvider):
+            provider = ledger.wrap(provider, incident)
+        return ask(provider, evidence)
     except ProviderError as error:
         return escalation(f"model provider not usable: {error}")
     except Exception as error:  # noqa: BLE001 - propose must never crash

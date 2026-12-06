@@ -37,7 +37,8 @@ class Deps:
     server: GuardedServer
     allowlist: Allowlist
     search: Search
-    propose: Callable[[str], Proposal]
+    # (evidence, incident) -> Proposal. The incident is a PR at one commit
+    propose: Callable[[str, str], Proposal]
     log_dir: Path = LOG_DIR
 
 
@@ -117,7 +118,8 @@ class Steps:
         [path] = self.deps.allowlist.runbooks.glob(f"{runbook_id}-*.md")
         runbook = self.deps.allowlist.read_text(path)
         prompt = build_prompt(state["evidence"], runbook_id, runbook)
-        proposal = self.deps.propose(prompt)
+        incident = f"{state['pr']}@{state['head_sha']}"
+        proposal = self.deps.propose(prompt, incident)
         if proposal.escalate:
             return {"proposal": proposal, **_escalate(proposal.reason)}
         return {"proposal": proposal}
