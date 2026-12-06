@@ -6,74 +6,11 @@ from uuid import UUID, uuid4
 
 import psycopg
 import pytest
-from backend.app import create_app
 from backend.db import connect, init_db
-from backend.runner import Diagnose
 from fastapi.testclient import TestClient
+from support import DIFF, SECRET, SHA, Agent, actions, create, record, rows
 
 from backend import store
-
-SHA = "0123456789abcdef" * 2 + "01234567"
-DIFF = "--- a/services/x/a.py\n+++ b/services/x/a.py\n@@ -1 +1 @@\n-a\n+b\n"
-SECRET = "ghp_" + "Zx9" * 14
-
-
-def record(outcome: str = "proposed", **changes: Any) -> dict[str, Any]:
-    fix = outcome in ("proposed", "rejected")
-    base = {
-        "pr": 8,
-        "head_sha": SHA,
-        "outcome": outcome,
-        "reason": f"because {outcome}",
-        "runbook_id": "RB-003" if fix else None,
-        "matches": [{"runbook_id": "RB-003", "score": 0.9}] if fix else [],
-        "files_read": ["services/x/a.py"],
-        "files_not_shown": [],
-        "guardrail_failures": ["too long"] if outcome == "rejected" else [],
-        "proposal": {"fix_diff": DIFF, "files_changed": ["services/x/a.py"]}
-        if fix
-        else None,
-    }
-    return base | changes
-
-
-class Agent:
-    """A fake agent that answers with one record and remembers what it was asked."""
-
-    def __init__(self, result: dict[str, Any] | Exception | None = None) -> None:
-        self.result = record() if result is None else result
-        self.asked: list[int] = []
-
-    def __call__(self, pr_number: int) -> dict[str, Any]:
-        self.asked.append(pr_number)
-        if isinstance(self.result, Exception):
-            raise self.result
-        return self.result
-
-
-@pytest.fixture
-def make(database_url: str) -> Callable[..., TestClient]:
-    def build(diagnose: Diagnose) -> TestClient:
-        app = create_app(database_url, diagnose)
-        # Errors become 500 answers, as they would for a real caller
-        return TestClient(app, raise_server_exceptions=False)
-
-    return build
-
-
-def rows(url: str, query: str) -> list[dict[str, Any]]:
-    with connect(url) as connection:
-        return connection.execute(query).fetchall()  # type: ignore[arg-type]
-
-
-def actions(url: str) -> list[str]:
-    return [r["action"] for r in rows(url, "SELECT action FROM audit_log ORDER BY id")]
-
-
-def create(client: TestClient, pr: int = 8) -> UUID:
-    response = client.post("/incidents", json={"pr_number": pr})
-    assert response.status_code == 201, response.text
-    return UUID(response.json()["id"])
 
 
 def test_creating_an_incident_runs_the_agent_and_stores_the_proposal(
@@ -169,7 +106,7 @@ def test_every_action_is_in_the_audit_log_in_order(
         "incident.not_found",
     ]
     entries = rows(database_url, "SELECT * FROM audit_log ORDER BY id")
-    assert {e["actor"] for e in entries} == {"anonymous"}
+    assert {e["actor"] for e in entries} == {"ida"}
     assert entries[0]["incident_id"] == incident_id and entries[0]["details"] == {
         "pr": 8
     }
@@ -236,7 +173,7 @@ def test_no_audit_means_no_action(
 )
 def test_the_audit_log_cannot_be_changed(database_url: str, statement: str) -> None:
     with connect(database_url) as connection:
-        store.audit(connection, "something")
+        store.audit(connection, "something", actor="test")
     with (
         pytest.raises(psycopg.errors.RaiseException, match="append-only"),
         connect(database_url) as connection,
@@ -252,13 +189,17 @@ def test_the_schema_can_be_created_twice(database_url: str) -> None:
         database_url,
         "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1",
     )
-    assert [n["tablename"] for n in names] == ["audit_log", "incidents", "proposals"]
+    assert [n["tablename"] for n in names] == [
+        "approvals",
+        "audit_log",
+        "incidents",
+        "proposals",
+        "users",
+    ]
 
 
-def test_there_is_no_way_to_approve_or_execute(
-    make: Callable[..., TestClient],
-) -> None:
-    # A new route must be added here on purpose. Approval and execution are M5
+def test_there_is_no_way_to_execute(make: Callable[..., TestClient]) -> None:
+    # A new route must be added here on purpose. Execution is M5
     with make(Agent()) as client:
         routes = {
             (method, route.path)
@@ -270,4 +211,6 @@ def test_there_is_no_way_to_approve_or_execute(
         ("POST", "/incidents"),
         ("GET", "/incidents"),
         ("GET", "/incidents/{incident_id}"),
+        ("POST", "/incidents/{incident_id}/approve"),
+        ("POST", "/incidents/{incident_id}/reject"),
     }

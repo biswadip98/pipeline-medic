@@ -36,6 +36,6 @@ index: db-up ## Load runbooks/ into the database
 retrieval: db-up ## Test runbook search with the real model and database
 	uv run --python $(PYTHON) --all-packages --with pytest pytest -m retrieval -s agent/tests/test_retrieval.py
 
-# 127.0.0.1 only: there is no login yet, so never open this to a network
+# 127.0.0.1 only: tokens, but plain HTTP and no GitHub login yet (M4); never open this to a network
 api: db-up ## Start the API on http://127.0.0.1:8000 (docs at /docs)
 	uv run uvicorn backend.app:create_app --factory --host 127.0.0.1 --port 8000

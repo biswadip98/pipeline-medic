@@ -34,6 +34,8 @@
 - Decisions from the M2 review (D27 to D29): the model-call cap (`agent/src/agent/budget.py`) and the lockfile guardrail are in code; the app-side `uv lock` / `npm install` comes in M5
 - M3-1 Backend (`backend/`, D30): FastAPI + Postgres, `incidents`, `proposals`, `audit_log`; `POST /incidents` runs the agent; no approval or execution
   - Smoke-tested on the real server with the mock provider; not yet with a real model through the API
+- M3-2 Approval API (D31): users with roles and hashed tokens (`uv run medic-admin create-user`), every endpoint needs a token, `POST /incidents/{id}/approve` and `/reject` (approver only), four-eyes, expiry, live head check; still no execution
+  - Not tried against real GitHub: the live head check is tested with a fake. Existing databases are upgraded at startup (no migration tool)
 
 ## Next
 - M4 Dashboard (Next.js) + GitHub login + RBAC

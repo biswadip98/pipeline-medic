@@ -2,7 +2,8 @@
 
 A FastAPI service with Postgres. It starts the agent for a failed pull request,
 keeps what the agent found, and writes every action to an audit log.
-**There is no approval and no execution yet** (M5): it cannot change anything.
+It can record an approval or a rejection, but **there is no execution yet** (M5):
+nothing is applied, merged or re-run.
 
 ```sh
 make api        # starts the database, then the API on http://127.0.0.1:8000
@@ -13,32 +14,72 @@ the agent, so `LLM_PROVIDER=mock` means no model is asked.
 
 | Request | What it does |
 |---|---|
-| `POST /incidents` `{"pr_number": 8}` | runs the agent (about 20 seconds), stores the result, returns the incident |
-| `GET /incidents?limit=50&offset=0` | newest first |
-| `GET /incidents/{id}` | the incident and its proposals |
+| `POST /incidents` `{"pr_number": 8}` | investigator or above: runs the agent (about 20 seconds), stores the result, returns the incident |
+| `GET /incidents?limit=50&offset=0` | any role. Newest first |
+| `GET /incidents/{id}` | any role. The incident, its proposals and decisions |
+| `POST /incidents/{id}/approve` `{"proposal_id", "proposal_hash"}` | approver only (see below) |
+| `POST /incidents/{id}/reject` `{"reason"}` | approver only. Rejects the incident's newest proposal |
 
-**There is no login yet (M4).** It listens on `127.0.0.1` only; anyone who can reach
-it can start agent runs, which use GitHub and model calls (capped, D29). Never
-expose it to a network.
+## Users and tokens
+
+Every request needs `Authorization: Bearer <token>`. Make a user on the machine that
+runs the database (there is no endpoint for it, so the first admin can exist):
+
+```sh
+uv run medic-admin create-user --name ada --role admin   # prints the token once
+```
+
+Roles: `viewer` (read), `investigator` (also start incidents), `approver` (also
+approve and reject), `admin`. Approving needs exactly `approver`: an admin manages
+users and does not sign off fixes. A token is kept only as a hash, so a lost one
+cannot be shown again; make a new user. The GitHub login in M4 will map to these
+same roles (D31).
+
+## Approving
+
+`proposal_hash` is the `diff_sha256` of the proposal the approver was shown. The
+approval is refused (`409`, with a `code`) unless **all** of this holds:
+
+1. the proposal is `proposed`, not yet decided (`not_proposed`)
+2. the hash is the hash of the stored diff (`hash_mismatch`)
+3. the approver is not the person who started the incident (`403 own_incident`)
+4. the proposal is younger than `APPROVAL_TTL_MINUTES`, default 30 (`expired`)
+5. the PR's newest commit, asked of GitHub now through the MCP tool, is still the
+   commit the proposal was made for (`pr_changed`; `502 head_unavailable` if GitHub
+   cannot be asked, because then nothing is approved)
+
+Approving a proposal that is already approved returns the same approval (`200`
+instead of `201`). A refused attempt is audited too.
 
 ## Tables
 
-- `incidents`: one per `POST`. `status` is `running`, then `proposed`, `escalated`,
-  `rejected` or `failed` (the agent itself crashed). Asking about the same PR twice
-  makes two incidents.
+- `users`: name, role and the hash of the token.
+- `incidents`: one per `POST`, with who started it. `status` is `running`, then
+  `proposed`, `escalated`, `rejected` (the guardrail refused the fix) or `failed`
+  (the agent itself crashed); after a decision `approved` or `declined`. Asking about
+  the same PR twice makes two incidents.
+- `approvals`: one decision per proposal: who, their role, the hash and commit it
+  was for, and a reason when rejecting.
 - `proposals`: one per agent run, even an escalation. Holds the commit the run was
   made for (`head_sha`), the model's `Proposal`, the guardrail failures and
-  `diff_sha256`, a fingerprint of the exact diff that an approval will be bound to (D5).
+  `diff_sha256`, a fingerprint of the exact diff that an approval is bound to (D5).
+  Its `status` is `proposed`, `escalated`, `blocked` (guardrail), `approved` or
+  `rejected` (by a person).
 - `audit_log`: who did what and when. Written in the same transaction as the action,
   so if it cannot be written the action does not happen. It is append-only: a
   database trigger refuses `UPDATE`, `DELETE` and `TRUNCATE`.
 
+The actor is the user's name, or `unknown` when the token was missing or wrong.
 Reading is audited too (`incident.listed`, `incident.viewed`, `incident.not_found`).
 Actions: `incident.created`, `diagnosis.started`, `proposal.stored`,
-`diagnosis.finished`, `diagnosis.failed`.
+`diagnosis.finished`, `diagnosis.failed`, `proposal.approved`,
+`proposal.approval_repeated`, `proposal.rejected`, `proposal.rejection_repeated`,
+`approval.refused`, `rejection.refused`, `auth.failed`, `auth.forbidden`,
+`user.created`. A rejection's reason is stored in `approvals`, not copied to the log.
 
-The tables are created at startup if they are missing. There is no migration tool
-yet, so a later change to a column needs a manual step.
+The tables are created at startup if they are missing, and the columns added in
+M3-2 are added to older databases. There is no migration tool yet, so any other
+change to a column needs a manual step.
 
 ## Tests
 
@@ -47,6 +88,8 @@ empty schema, dropped afterwards, so your data is never touched. Without Docker 
 database tests are skipped on your machine and fail in CI.
 
 ## Limits
+- Tokens never expire and there is no way to revoke one except deleting the user's
+  row. The API speaks plain HTTP: keep it on `127.0.0.1` until M4.
 - The table owner can still drop the audit triggers. A separate database role for
   the app fixes that, later.
 - `POST /incidents` waits for the agent. Two requests at once are fine (the model

@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 
 class NewIncident(BaseModel):
@@ -20,6 +20,7 @@ class IncidentSummary(BaseModel):
     head_sha: str | None
     status: str
     reason: str
+    created_by: str | None
     created_at: datetime
     updated_at: datetime
 
@@ -27,6 +28,7 @@ class IncidentSummary(BaseModel):
 class ProposalOut(BaseModel):
     id: UUID
     outcome: str
+    status: str
     reason: str
     runbook_id: str | None
     head_sha: str
@@ -38,5 +40,35 @@ class ProposalOut(BaseModel):
     created_at: datetime
 
 
+class DecisionOut(BaseModel):
+    id: UUID
+    proposal_id: UUID
+    incident_id: UUID
+    decision: str
+    approver: str
+    approver_role: str
+    proposal_hash: str
+    head_sha: str
+    reason: str
+    created_at: datetime
+
+
 class IncidentDetail(IncidentSummary):
     proposals: list[ProposalOut]
+    decisions: list[DecisionOut]
+
+
+class Approve(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    proposal_id: UUID
+    # The sha256 of the diff the approver was shown (see diff_sha256)
+    proposal_hash: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
+class Reject(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    reason: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)
+    ]

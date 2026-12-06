@@ -1,0 +1,58 @@
+"""uv run medic-admin create-user"""
+
+import pytest
+from backend.admin import main
+from backend.app import create_app
+from fastapi.testclient import TestClient
+from support import rows
+
+
+@pytest.fixture(autouse=True)
+def use_test_database(database_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", database_url)
+
+
+def test_it_prints_a_token_once_and_the_token_works(
+    database_url: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["create-user", "--name", "ada", "--role", "admin"]) == 0
+    token = capsys.readouterr().out.splitlines()[-1]
+    assert token.startswith("pm_") and len(token) > 40
+    [user] = rows(database_url, "SELECT * FROM users")
+    assert user["name"] == "ada" and user["role"] == "admin"
+    assert token not in str(user) and token not in str(
+        rows(database_url, "SELECT * FROM audit_log")
+    )
+    client = TestClient(create_app(database_url, lambda pr: {}))
+    response = client.get("/incidents", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200
+    assert rows(database_url, "SELECT actor, action FROM audit_log")[0] == {
+        "actor": "medic-admin",
+        "action": "user.created",
+    }
+
+
+def test_a_name_can_be_used_once(
+    capsys: pytest.CaptureFixture[str], database_url: str
+) -> None:
+    assert main(["create-user", "--name", "ada", "--role", "viewer"]) == 0
+    capsys.readouterr()
+    assert main(["create-user", "--name", "ada", "--role", "admin"]) == 1
+    assert "already exists" in capsys.readouterr().err
+    assert len(rows(database_url, "SELECT * FROM users")) == 1
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--name", "ada", "--role", "root"],
+        ["--name", "Ada Lovelace", "--role", "admin"],
+        ["--name", "", "--role", "admin"],
+        ["--role", "admin"],
+    ],
+)
+def test_bad_arguments_create_nobody(args: list[str], database_url: str) -> None:
+    with pytest.raises(SystemExit) as stop:
+        main(["create-user", *args])
+    assert stop.value.code == 2
+    assert rows(database_url, "SELECT * FROM users") == []

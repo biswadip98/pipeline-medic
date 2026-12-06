@@ -13,10 +13,13 @@ from agent.propose import ask
 from agent.providers import MockProvider
 from agent.rag.search import Match
 from backend.app import create_app
+from backend.db import connect
 from fastapi.testclient import TestClient
 from mcp_server.access import SHOPLITE_REPO, Allowlist
 from mcp_server.audit import AuditLog
 from mcp_server.server import build_server
+
+from backend import store
 
 LOGS = Path(__file__).parents[2] / "agent" / "tests" / "fixtures" / "chaos"
 SHA = "0123456789abcdef" * 2 + "01234567"
@@ -85,7 +88,11 @@ def client_for(database_url: str, tmp_path: Path) -> Callable[..., TestClient]:
             )
             return diagnose(pr_number, deps)["record"]
 
-        return TestClient(create_app(database_url, run_agent))
+        client = TestClient(create_app(database_url, run_agent))
+        with connect(database_url) as connection:
+            token = store.create_user(connection, "ida", "investigator")
+        client.headers["Authorization"] = f"Bearer {token}"
+        return client
 
     return build
 
