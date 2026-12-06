@@ -1,11 +1,13 @@
 # State
 
-**Current milestone:** M3 Vertical slice: ONE failure fixed end to end through the API
+**Current milestone:** M4 Dashboard (Next.js) + GitHub login + RBAC
 
 ## First steps
-- Slice failure is `missing-env` (D27). Lockfiles are made by the app after approval (D28); model calls are capped (D29)
-- Decide what "fixed" means in M3, before login (M4) and execution (M5) exist
-- Try the real OpenRouter, or drop it and keep Groq (D25)
+- Rotate the tokens of `bagha` and `jetha` (`uv run medic-admin rotate-token --name <name>`), run in your own terminal, not in a chat
+- Scaffold `frontend/` (Next.js + TypeScript + Tailwind) and show the incident list from `GET /incidents`
+- Incident page: proposal diff, its hash, approve and reject buttons
+- Replace tokens with GitHub login, mapped to the same four roles (D31)
+- Decide how the browser reaches the API (the API is 127.0.0.1 only, plain HTTP)
 
 ## Done
 - M0 Setup + memory system
@@ -44,7 +46,6 @@
 - M3 Vertical slice: ONE failure fixed end to end through the API
 
 ## Next
-- M4 Dashboard (Next.js) + GitHub login + RBAC
 - M5 Execution + verification: PR, merge, re-run CI, audit log, mem0 writes on green
 - M6 Security tests + evals in CI
 - M7 Observability (Phoenix traces, token/cost panel)
