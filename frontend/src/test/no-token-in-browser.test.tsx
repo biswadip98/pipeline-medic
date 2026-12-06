@@ -31,6 +31,8 @@ vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
+  // Only used by client components, which do not run when rendering to a string
+  useRouter: () => ({ refresh: () => {} }),
 }));
 
 const SRC = join(__dirname, "..");

@@ -1,7 +1,12 @@
-import { StatusBadge } from "@/components/status-badge";
+import {
+  LiveAuditTimeline,
+  LiveConnection,
+  LiveIncident,
+  LiveProgress,
+  LiveStatusBadge,
+} from "@/components/live-incident";
 import {
   Approvals,
-  AuditTimeline,
   Decision,
   ExecutionPanel,
   Guardrail,
@@ -36,6 +41,10 @@ export default async function IncidentPage({
   const modelReason = proposal?.proposal?.reason ?? proposal?.reason;
   const showReason = incident.reason !== "" && incident.reason !== modelReason;
   return (
+    <LiveIncident
+      incidentId={incident.id}
+      initial={{ status: incident.status, execution: incident.execution, audit }}
+    >
     <div className="space-y-6">
       <div className="space-y-2">
         <Link
@@ -48,8 +57,10 @@ export default async function IncidentPage({
           <h1 className="text-balance text-2xl font-semibold tabular-nums">
             PR #{incident.pr_number}
           </h1>
-          <StatusBadge status={incident.status} />
+          <LiveStatusBadge />
+          <LiveConnection />
         </div>
+        <LiveProgress />
         {showReason ? (
           <p className="break-words text-sm text-muted-foreground">{incident.reason}</p>
         ) : null}
@@ -71,7 +82,8 @@ export default async function IncidentPage({
       />
       <Approvals decisions={incident.decisions} />
       <ExecutionPanel execution={incident.execution} />
-      <AuditTimeline entries={audit} />
+      <LiveAuditTimeline />
     </div>
+    </LiveIncident>
   );
 }
