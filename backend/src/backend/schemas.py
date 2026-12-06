@@ -53,9 +53,23 @@ class DecisionOut(BaseModel):
     created_at: datetime
 
 
+class ExecutionOut(BaseModel):
+    id: UUID
+    status: str
+    branch: str
+    pr_number: int | None
+    pr_url: str | None
+    fix_sha: str | None
+    ci_state: str | None
+    error_code: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
 class IncidentDetail(IncidentSummary):
     proposals: list[ProposalOut]
     decisions: list[DecisionOut]
+    execution: ExecutionOut | None = None
 
 
 class Approve(BaseModel):

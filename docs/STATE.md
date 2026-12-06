@@ -36,6 +36,9 @@
   - Smoke-tested on the real server with the mock provider; not yet with a real model through the API
 - M3-2 Approval API (D31): users with roles and hashed tokens (`uv run medic-admin create-user`), every endpoint needs a token, `POST /incidents/{id}/approve` and `/reject` (approver only), four-eyes, expiry, live head check; still no execution
   - Not tried against real GitHub: the live head check is tested with a fake. Existing databases are upgraded at startup (no migration tool)
+- M3-3 Executor (D32): after an approval the backend clones shoplite at the approved commit, re-checks the hash, applies the diff, makes lockfiles, pushes `fix/incident-<id>`, opens the PR against the broken PR's branch and watches its CI (`executing` / `fix_pr_opened` / `verified` / `failed`)
+  - GitHub App token checked read-only against the real repo: it works and is limited to `shoplite`. Not yet run against real GitHub: no real push, PR or CI watch (tests use a local git remote and a fake GitHub)
+  - Not merged, no mem0 write, and a server restart during the CI watch is not resumed (M5)
 
 ## Next
 - M4 Dashboard (Next.js) + GitHub login + RBAC

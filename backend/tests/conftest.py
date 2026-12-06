@@ -22,6 +22,16 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from support import add_user
 
 
+@pytest.fixture(autouse=True)
+def no_real_github(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test may reach GitHub: an approval would otherwise start a real execution."""
+
+    def refuse() -> None:
+        raise AssertionError("a test tried to use the real GitHub")
+
+    monkeypatch.setattr("backend.app.real_hub", refuse)
+
+
 def _url(database: str) -> str:
     base = load_settings().get("DATABASE_URL") or DEFAULT_URL
     return make_conninfo(**{**conninfo_to_dict(base), "dbname": database})
@@ -67,6 +77,8 @@ def database_url(template_database: str) -> Iterator[str]:
 @pytest.fixture
 def make(database_url: str) -> Callable[..., TestClient]:
     def build(diagnose: Diagnose, **options: Any) -> TestClient:
+        # Approving does not execute here: test_executor.py covers that
+        options.setdefault("execute", lambda incident_id: None)
         app = create_app(database_url, diagnose, **options)
         # Errors become 500 answers, as they would for a real caller. The client
         # is logged in as an investigator who started the incidents

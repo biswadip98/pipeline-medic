@@ -13,7 +13,11 @@ STATUSES = (
     "failed",
     "approved",
     "declined",
+    "executing",
+    "fix_pr_opened",
+    "verified",
 )
+EXECUTION_STATUSES = ("executing", "fix_pr_opened", "verified", "failed")
 # A proposal's own state. "blocked" is the guardrail, "rejected" is a person
 PROPOSAL_STATUSES = ("proposed", "escalated", "blocked", "approved", "rejected")
 
@@ -77,6 +81,22 @@ CREATE TABLE IF NOT EXISTS approvals (
     head_sha       text NOT NULL,
     reason         text NOT NULL DEFAULT '',
     created_at     timestamptz NOT NULL DEFAULT now()
+);
+
+-- One execution per incident: the UNIQUE is what stops a second fix PR (D32)
+CREATE TABLE IF NOT EXISTS executions (
+    id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    incident_id  uuid NOT NULL UNIQUE REFERENCES incidents(id),
+    proposal_id  uuid NOT NULL REFERENCES proposals(id),
+    status       text NOT NULL CHECK (status IN {EXECUTION_STATUSES}),
+    branch       text NOT NULL,
+    pr_number    integer,
+    pr_url       text,
+    fix_sha      text,
+    ci_state     text,
+    error_code   text,
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    updated_at   timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE TABLE IF NOT EXISTS audit_log (

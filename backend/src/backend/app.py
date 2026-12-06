@@ -1,6 +1,6 @@
-"""The API. Every endpoint needs a token. It can approve or reject a proposal, but
-there is no execution here (M5): it only starts the agent, keeps what it found,
-records who decided, and writes down every action."""
+"""The API. Every endpoint needs a token. It starts the agent, keeps what it found,
+records who decided and writes down every action. After an approval it hands the
+incident to the executor (D32); the agent itself can never execute anything."""
 
 import logging
 from collections.abc import AsyncIterator, Callable
@@ -11,12 +11,21 @@ from uuid import UUID
 
 from agent.propose import load_settings
 from agent.rag.store import DEFAULT_URL
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi import (
+    BackgroundTasks,
+    Depends,
+    FastAPI,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+)
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from backend import approvals, store
 from backend.approvals import HeadCommit, Refusal, User
 from backend.db import connect, init_db
+from backend.executor import Executor, real_hub
 from backend.runner import Diagnose, run_agent, run_head_commit
 from backend.schemas import (
     Approve,
@@ -49,6 +58,7 @@ def create_app(
     diagnose: Diagnose = run_agent,
     live_head: HeadCommit = run_head_commit,
     approval_ttl_minutes: int | None = None,
+    execute: Callable[[UUID], None] | None = None,
 ) -> FastAPI:
     settings = load_settings()
     url = database_url or settings.get("DATABASE_URL") or DEFAULT_URL
@@ -57,6 +67,9 @@ def create_app(
         if approval_ttl_minutes is not None
         else settings.get("APPROVAL_TTL_MINUTES")
     )
+
+    # Runs after an approval. By default: the real one, which talks to GitHub
+    run_execution = execute or Executor(url, real_hub, ttl)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -212,6 +225,7 @@ def create_app(
         incident_id: UUID,
         body: Approve,
         response: Response,
+        background: BackgroundTasks,
         user: Annotated[User, decider],
     ) -> DecisionOut:
         with connect(url) as connection:
@@ -227,6 +241,9 @@ def create_app(
         if isinstance(result, Refusal):
             raise refused(result)
         decision, is_new = result
+        # After the response, and also on a repeat: the executor runs once per
+        # incident, so a repeat only retries an execution that failed early
+        background.add_task(run_execution, incident_id)
         # The same approval a second time is not a new one
         response.status_code = 201 if is_new else 200
         return DecisionOut(**decision)
