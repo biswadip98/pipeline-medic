@@ -212,6 +212,42 @@ def test_there_is_no_way_to_execute(make: Callable[..., TestClient]) -> None:
         ("POST", "/incidents"),
         ("GET", "/incidents"),
         ("GET", "/incidents/{incident_id}"),
+        ("GET", "/incidents/{incident_id}/audit"),
         ("POST", "/incidents/{incident_id}/approve"),
         ("POST", "/incidents/{incident_id}/reject"),
     }
+
+
+def test_audit_endpoint_returns_the_history_of_one_incident(
+    make: Callable[..., TestClient],
+) -> None:
+    with make(Agent()) as client:
+        first, other = create(client), create(client, pr=9)
+        entries = client.get(f"/incidents/{first}/audit").json()
+        again = client.get(f"/incidents/{first}/audit").json()
+    assert [e["id"] for e in entries] == sorted(e["id"] for e in entries)
+    assert entries
+    assert all(e["actor"] for e in entries)
+    # Reading the history is itself recorded, and nothing of another incident leaks
+    assert "incident.audit_viewed" in {e["action"] for e in again}
+    assert str(other) not in str(entries)
+
+
+def test_audit_endpoint_needs_a_token_and_an_existing_incident(
+    make: Callable[..., TestClient],
+) -> None:
+    with make(Agent()) as client:
+        assert client.get(f"/incidents/{create(client)}/audit").status_code == 200
+        assert client.get(f"/incidents/{uuid4()}/audit").status_code == 404
+        client.headers.pop("Authorization")
+        assert client.get(f"/incidents/{uuid4()}/audit").status_code == 401
+
+
+def test_list_and_detail_show_the_runbook_of_the_newest_proposal(
+    make: Callable[..., TestClient],
+) -> None:
+    with make(Agent()) as client:
+        incident = create(client)
+        [listed] = client.get("/incidents").json()
+        detail = client.get(f"/incidents/{incident}").json()
+    assert listed["runbook_id"] == detail["runbook_id"] == "RB-003"

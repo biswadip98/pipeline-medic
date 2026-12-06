@@ -1,0 +1,317 @@
+import { DiffView } from "@/components/diff-view";
+import { StatusBadge, ToneBadge } from "@/components/status-badge";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { formatTime, githubUrl, percent, shortHash } from "@/lib/format";
+import type {
+  AuditEntry,
+  Decision,
+  Execution,
+  ProposalRecord,
+  RunbookMatch,
+} from "@/lib/types";
+
+function Section({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>{title}</h2>
+        </CardTitle>
+        {description ? <CardDescription>{description}</CardDescription> : null}
+      </CardHeader>
+      <CardContent>{children}</CardContent>
+    </Card>
+  );
+}
+
+const EMPTY = <p className="text-sm text-muted-foreground">{"Nothing here yet."}</p>;
+
+export function RootCause({ proposal }: { proposal: ProposalRecord | undefined }) {
+  const fix = proposal?.proposal;
+  return (
+    <Section title="Root Cause">
+      {!proposal ? (
+        EMPTY
+      ) : fix ? (
+        <div className="space-y-3 text-sm">
+          <p className="text-pretty break-words">{fix.root_cause}</p>
+          <p className="text-muted-foreground tabular-nums">
+            Model confidence {percent(fix.confidence)}. {fix.reason}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2 text-sm">
+          <ToneBadge tone="warning">Escalated to a human</ToneBadge>
+          <p className="break-words text-muted-foreground">{proposal.reason}</p>
+        </div>
+      )}
+    </Section>
+  );
+}
+
+export function Matches({ matches }: { matches: RunbookMatch[] }) {
+  return (
+    <Section
+      title="Runbook Matches"
+      description="Found by searching the runbooks; a higher score is a closer match."
+    >
+      {matches.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          No runbook matched, so the agent had to escalate instead of inventing a fix.
+        </p>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Runbook</TableHead>
+              <TableHead>Section</TableHead>
+              <TableHead className="text-right">Score</TableHead>
+              <TableHead className="text-right">Similarity</TableHead>
+              <TableHead>Log Signature</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {matches.map((match, index) => (
+              <TableRow key={`${match.runbook_id}-${match.section ?? index}`}>
+                <TableCell className="font-medium" translate="no">
+                  {match.runbook_id}
+                </TableCell>
+                <TableCell className="max-w-64 truncate">{match.section ?? "–"}</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {match.score.toFixed(3)}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {match.similarity === undefined ? "–" : match.similarity.toFixed(3)}
+                </TableCell>
+                <TableCell>
+                  {match.signature === undefined ? "–" : match.signature ? "Found in log" : "Not found"}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </Section>
+  );
+}
+
+export function ProposedFix({ proposal }: { proposal: ProposalRecord | undefined }) {
+  const fix = proposal?.proposal;
+  return (
+    <Section
+      title="Proposed Fix"
+      description="An approval is for exactly this change. If it changes, it needs a new approval."
+    >
+      {!proposal || !fix ? (
+        <p className="text-sm text-muted-foreground">No fix was proposed.</p>
+      ) : (
+        <div className="space-y-3">
+          <DiffView diff={fix.fix_diff} />
+          <dl className="grid gap-x-4 gap-y-1 text-xs sm:grid-cols-[auto_1fr]">
+            <dt className="text-muted-foreground">Files</dt>
+            <dd className="break-words font-mono" translate="no">
+              {fix.files_changed.join(", ")}
+            </dd>
+            <dt className="text-muted-foreground">Proposal Hash</dt>
+            <dd className="break-all font-mono" translate="no">
+              {proposal.diff_sha256 ?? "–"}
+            </dd>
+            <dt className="text-muted-foreground">For Commit</dt>
+            <dd className="font-mono" translate="no">
+              {shortHash(proposal.head_sha)}
+            </dd>
+          </dl>
+        </div>
+      )}
+    </Section>
+  );
+}
+
+export function Guardrail({ proposal }: { proposal: ProposalRecord | undefined }) {
+  let body: React.ReactNode = EMPTY;
+  if (proposal) {
+    if (proposal.outcome === "escalated" || !proposal.proposal) {
+      body = (
+        <p className="text-sm text-muted-foreground">
+          Not applicable: there was no fix to check.
+        </p>
+      );
+    } else if (proposal.guardrail_failures.length > 0) {
+      body = (
+        <div className="space-y-2 text-sm">
+          <ToneBadge tone="danger">Blocked</ToneBadge>
+          <ul className="list-disc space-y-1 pl-5">
+            {proposal.guardrail_failures.map((failure) => (
+              <li key={failure} className="break-words">
+                {failure}
+              </li>
+            ))}
+          </ul>
+        </div>
+      );
+    } else {
+      body = (
+        <div className="space-y-2 text-sm">
+          <ToneBadge tone="success">Passed</ToneBadge>
+          <p className="text-muted-foreground">
+            Same runbook, existing files under services/ only, small enough, and it applies
+            to the PR’s code.
+          </p>
+        </div>
+      );
+    }
+  }
+  return <Section title="Guardrail Result">{body}</Section>;
+}
+
+export function Approvals({ decisions }: { decisions: Decision[] }) {
+  return (
+    <Section title="Approvals" description="Who decided, on which exact proposal.">
+      {decisions.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No one has decided yet.</p>
+      ) : (
+        <ul className="space-y-3">
+          {decisions.map((decision) => (
+            <li key={decision.id} className="space-y-1 rounded-lg border p-3 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <ToneBadge tone={decision.decision === "approved" ? "success" : "danger"}>
+                  {decision.decision === "approved" ? "Approved" : "Rejected"}
+                </ToneBadge>
+                <span translate="no">
+                  {decision.approver} ({decision.approver_role})
+                </span>
+                <time
+                  dateTime={decision.created_at}
+                  className="text-muted-foreground tabular-nums"
+                >
+                  {formatTime(decision.created_at)}
+                </time>
+              </div>
+              <p className="break-all font-mono text-xs text-muted-foreground" translate="no">
+                hash {decision.proposal_hash}, commit {shortHash(decision.head_sha)}
+              </p>
+              {decision.reason ? <p className="break-words">{decision.reason}</p> : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+export function ExecutionPanel({ execution }: { execution: Execution | null }) {
+  const link = githubUrl(execution?.pr_url);
+  return (
+    <Section title="Execution" description="Done by the application after an approval, never by the AI.">
+      {!execution ? (
+        <p className="text-sm text-muted-foreground">Not executed: it needs an approval first.</p>
+      ) : (
+        <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
+          <dt className="text-muted-foreground">Status</dt>
+          <dd>
+            <StatusBadge status={execution.status} />
+          </dd>
+          <dt className="text-muted-foreground">Fix PR</dt>
+          <dd>
+            {link ? (
+              <a
+                href={link}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-sm underline underline-offset-4 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+              >
+                PR #{execution.pr_number} on GitHub
+              </a>
+            ) : (
+              "Not opened yet"
+            )}
+          </dd>
+          <dt className="text-muted-foreground">CI</dt>
+          <dd>{execution.ci_state ?? "Not started"}</dd>
+          <dt className="text-muted-foreground">Branch</dt>
+          <dd className="break-all font-mono text-xs" translate="no">
+            {execution.branch}
+          </dd>
+          <dt className="text-muted-foreground">Fix Commit</dt>
+          <dd className="font-mono text-xs" translate="no">
+            {shortHash(execution.fix_sha)}
+          </dd>
+          {execution.error_code ? (
+            <>
+              <dt className="text-muted-foreground">Error</dt>
+              <dd className="font-mono text-xs" translate="no">
+                {execution.error_code}
+              </dd>
+            </>
+          ) : null}
+        </dl>
+      )}
+    </Section>
+  );
+}
+
+// details are small key/value facts; they are shown as text, cut short
+function summarise(details: Record<string, unknown>): string {
+  const text = Object.entries(details)
+    .map(([key, value]) => `${key}: ${typeof value === "string" ? value : JSON.stringify(value)}`)
+    .join(", ");
+  return text.length > 240 ? `${text.slice(0, 240)}…` : text;
+}
+
+export function AuditTimeline({ entries }: { entries: AuditEntry[] }) {
+  return (
+    <Section title="Audit Timeline" description="Every action on this incident, oldest first.">
+      {entries.length === 0 ? (
+        EMPTY
+      ) : (
+        <ol className="space-y-3 border-l pl-4">
+          {entries.map((entry) => (
+            <li key={entry.id} className="text-sm">
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                <span className="font-medium" translate="no">
+                  {entry.action}
+                </span>
+                <span className="text-muted-foreground" translate="no">
+                  by {entry.actor}
+                </span>
+                <time
+                  dateTime={entry.time}
+                  className="text-xs text-muted-foreground tabular-nums"
+                >
+                  {formatTime(entry.time)}
+                </time>
+              </div>
+              {Object.keys(entry.details).length > 0 ? (
+                <p className="break-words font-mono text-xs text-muted-foreground" translate="no">
+                  {summarise(entry.details)}
+                </p>
+              ) : null}
+            </li>
+          ))}
+        </ol>
+      )}
+    </Section>
+  );
+}

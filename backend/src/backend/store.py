@@ -15,7 +15,9 @@ TOKEN_PREFIX = "pm_"
 # Listed one by one: the incident's created_by is the creator's name, not an id
 INCIDENT_COLUMNS = (
     "i.id, i.pr_number, i.head_sha, i.status, i.reason, i.created_at, i.updated_at,"
-    " u.name AS created_by"
+    " u.name AS created_by,"
+    " (SELECT p.runbook_id FROM proposals p WHERE p.incident_id = i.id"
+    " ORDER BY p.created_at DESC, p.id LIMIT 1) AS runbook_id"
 )
 
 
@@ -161,6 +163,17 @@ def decisions(
         " a.approver_role, a.proposal_hash, a.head_sha, a.reason, a.created_at"
         " FROM approvals a JOIN users u ON u.id = a.approver_id"
         " WHERE a.incident_id = %s ORDER BY a.created_at, a.id",
+        (incident_id,),
+    ).fetchall()
+
+
+def incident_audit(
+    connection: psycopg.Connection, incident_id: UUID
+) -> list[dict[str, Any]]:
+    """The history of one incident, oldest first, for the dashboard timeline."""
+    return connection.execute(
+        "SELECT id, time, actor, action, details FROM audit_log"
+        " WHERE incident_id = %s ORDER BY id",
         (incident_id,),
     ).fetchall()
 

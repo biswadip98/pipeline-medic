@@ -21,6 +21,8 @@ class IncidentSummary(BaseModel):
     status: str
     reason: str
     created_by: str | None
+    # The runbook of the newest proposal, so that a list can show it
+    runbook_id: str | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -70,6 +72,14 @@ class IncidentDetail(IncidentSummary):
     proposals: list[ProposalOut]
     decisions: list[DecisionOut]
     execution: ExecutionOut | None = None
+
+
+class AuditEntryOut(BaseModel):
+    id: int
+    time: datetime
+    actor: str
+    action: str
+    details: dict[str, Any]
 
 
 class Approve(BaseModel):

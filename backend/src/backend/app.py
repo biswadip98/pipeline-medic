@@ -29,6 +29,7 @@ from backend.executor import Executor, real_hub
 from backend.runner import Diagnose, run_agent, run_head_commit
 from backend.schemas import (
     Approve,
+    AuditEntryOut,
     DecisionOut,
     IncidentDetail,
     IncidentSummary,
@@ -219,6 +220,19 @@ def create_app(
         incident_id: UUID, user: Annotated[User, reader]
     ) -> IncidentDetail:
         return _get(incident_id, user, audited=True)
+
+    @app.get("/incidents/{incident_id}/audit")
+    def get_incident_audit(
+        incident_id: UUID, user: Annotated[User, reader]
+    ) -> list[AuditEntryOut]:
+        with connect(url) as connection:
+            if store.get_incident(connection, incident_id) is None:
+                raise HTTPException(status_code=404, detail="incident not found")
+            store.audit(
+                connection, "incident.audit_viewed", incident_id, actor=user.name
+            )
+            rows = store.incident_audit(connection, incident_id)
+        return [AuditEntryOut(**row) for row in rows]
 
     @app.post("/incidents/{incident_id}/approve")
     def approve_proposal(
