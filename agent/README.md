@@ -31,6 +31,11 @@ ever be applied.
 `files_changed`, holds no secret or `[REDACTED]`, and passes `git apply --check`
 on a temporary copy of the PR's files.
 
+**Model call cap (D29):** at most 3 calls per incident (a PR at one commit) and 50 per
+day. Each call is written to `logs/model-calls.jsonl` before it is sent, so failed
+calls count too. Past the cap the run escalates and says why. To start over, a
+person edits or deletes that file.
+
 **Limits**
 - With the default `mock` provider every run escalates: no model is asked.
 - With `openrouter` or `groq`, redacted logs and code are sent to that service.
@@ -42,8 +47,9 @@ on a temporary copy of the PR's files.
 - The flaky check is a rule of thumb on words such as `perf_counter`.
 - The result records the PR's head commit. A push during the run makes the fix
   `rejected`; a push after it makes the result out of date.
-- A fix cannot carry a lockfile, so changes to `pyproject.toml` or `package.json`
-  still need `uv lock` or `npm install` by a human. See `docs/agent-results.md`.
+- The model never writes lockfiles (D28): a diff that touches one is rejected. A change
+  to `pyproject.toml` or `package.json` needs `uv lock` or `npm install`, which the
+  application will run after approval (M5); until then a human does.
 
 ## Runbook search
 

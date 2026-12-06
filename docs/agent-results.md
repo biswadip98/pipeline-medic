@@ -42,8 +42,8 @@
    still fails CI. A human, or a CI run on a `fix/*` branch (M5), must judge it.
 2. **Lockfiles are a gap.** RB-001 and RB-004 both say to commit `pyproject.toml`
    and `uv.lock` together, but a diff of at most 50 lines cannot carry a lockfile.
-   A possible next rule: reject a change to `pyproject.toml` or `package.json`
-   without a lockfile step, or let the application run `uv lock` after approval.
+   Decided afterwards (D28): the model never writes lockfiles, and the application
+   runs `uv lock` or `npm install` after approval.
 3. **Models are weak at hunk headers.** In the model trial, most replies had
    `@@` lines without numbers, which git refuses. Showing the files with line
    numbers and one exact example in the prompt fixed it for `qwen3.8-27b`.

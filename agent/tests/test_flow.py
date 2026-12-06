@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import pytest
+from agent.budget import CallLedger
 from agent.evidence import call_tool
 from agent.flaky import MESSAGE, looks_flaky
 from agent.flow import Deps, State, diagnose
@@ -101,6 +102,7 @@ def run(tmp_path: Path):
         scenario: str = "py-lint",
         model: object = None,
         github: FakeGitHub | None = None,
+        ledger: CallLedger | None = None,
     ) -> State:
         provider = model or MockProvider()
         audit = AuditLog(tmp_path / "audit.jsonl")
@@ -109,7 +111,9 @@ def run(tmp_path: Path):
             server=server,
             allowlist=allowlist,
             search=lambda log: search(log, WordEmbedder(), store),
-            propose=lambda evidence: ask(provider, evidence),
+            propose=lambda evidence, incident: ask(
+                ledger.wrap(provider, incident) if ledger else provider, evidence
+            ),
             log_dir=tmp_path / "proposals",
         )
         return diagnose(8, deps)
@@ -233,6 +237,26 @@ def test_a_push_during_the_run_rejects_the_fix(run) -> None:
     assert saved(state)["head_sha"] == SHA
 
 
+def test_the_fourth_model_call_for_one_commit_is_never_made(
+    run, tmp_path: Path
+) -> None:
+    ledger = CallLedger(tmp_path / "calls.jsonl")
+    bad = Scripted(root_cause="")  # never valid, so each run asks twice
+    run(model=bad, ledger=ledger)
+    run(model=bad, ledger=ledger)
+    assert len(bad.asked) == 3
+    state = run(model=bad, ledger=ledger)
+    assert state["outcome"] == "escalated" and "incident" in state["reason"]
+    assert len(bad.asked) == 3
+
+
+def test_lockfiles_are_never_written_by_the_model(run) -> None:
+    lock = "services/catalog/uv.lock"
+    diff = f"--- a/{lock}\n+++ b/{lock}\n@@ -1 +1 @@\n-a\n+b\n"
+    state = run(model=Scripted(fix_diff=diff, files_changed=[lock]))
+    assert state["outcome"] == "rejected" and "lockfiles" in state["reason"]
+
+
 def test_the_diff_is_checked_against_the_pr_not_the_local_clone(run) -> None:
     changed = FakeGitHub("py-lint", {MAIN: "print('the PR moved on')\n"})
     state = run(model=Scripted(), github=changed)
@@ -256,7 +280,9 @@ def test_a_broken_search_escalates(run, tmp_path: Path) -> None:
     server = build_server(
         allowlist, FakeGitHub("py-lint"), AuditLog(tmp_path / "a.jsonl")
     )
-    deps = Deps(server, allowlist, broken, lambda e: ask(MockProvider(), e), tmp_path)
+    deps = Deps(
+        server, allowlist, broken, lambda e, i: ask(MockProvider(), e), tmp_path
+    )
     assert "make index" in diagnose(8, deps)["reason"]
 
 

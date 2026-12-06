@@ -11,6 +11,7 @@ from mcp_server.github import GhCli
 from mcp_server.redact import redact
 from mcp_server.server import build_server
 
+from agent.budget import CallLedger
 from agent.flow import Deps, State, diagnose
 from agent.propose import load_settings, propose
 from agent.rag.embed import LocalEmbedder
@@ -33,7 +34,9 @@ def build_deps() -> Deps:
         server=build_server(allowlist, GhCli(), AuditLog.from_env()),
         allowlist=allowlist,
         search=find,
-        propose=lambda evidence: propose(evidence, settings),
+        propose=lambda evidence, incident: propose(
+            evidence, settings, incident=incident, ledger=CallLedger()
+        ),
     )
 
 
