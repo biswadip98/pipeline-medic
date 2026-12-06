@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 
 import { devTokenLogin } from "@/lib/config";
 import { IDLE, type ActionState } from "@/lib/action-state";
-import { apiPost, checkToken, signOutOnServer } from "@/lib/api";
+import { apiDelete, apiPost, checkToken, signOutOnServer } from "@/lib/api";
 import { refusalMessage } from "@/lib/refusal";
 import { clearToken, readToken, saveToken } from "@/lib/session";
 
@@ -113,5 +113,24 @@ export async function rejectProposal(
     revalidatePath(`/incidents/${incident}`);
     return { error: null, done: true };
   }
+  return { ...IDLE, error: refusalMessage(status, data) };
+}
+
+// Admin only (the API checks): remove one memory. The id is checked here too, so
+// nothing but a UUID can become part of the address.
+export async function deleteMemory(
+  _previous: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  const id = text(form, "memory_id");
+  if (!UUID.test(id)) {
+    return { ...IDLE, error: "This page is out of date. Reload it and try again." };
+  }
+  const { status, data } = await apiDelete(`/memories/${id}`);
+  if (status === 204 || status === 404) {
+    revalidatePath("/memories");
+    return { error: null, done: true };
+  }
+  if (status === 503) return { ...IDLE, error: "Memory is not available. Try again later." };
   return { ...IDLE, error: refusalMessage(status, data) };
 }

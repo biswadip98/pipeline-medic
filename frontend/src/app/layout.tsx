@@ -7,6 +7,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { peekMe } from "@/lib/api";
+import { canManageMemory } from "@/lib/roles";
 import { WhoAmI } from "@/components/who-am-i";
 
 import "./globals.css";
@@ -53,6 +54,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 PipelineMedic
               </Link>
               <div className="flex items-center gap-2">
+                {me && canManageMemory(me.role) ? (
+                  <Link
+                    href="/memories"
+                    className="rounded-sm text-sm underline-offset-4 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+                  >
+                    Memories
+                  </Link>
+                ) : null}
                 <ThemeToggle />
                 {me ? (
                   <form action={logout} className="flex items-center gap-3">

@@ -21,6 +21,8 @@ from agent import guardrail
 from agent.evidence import Evidence, EvidenceError, call_tool, collect, head_commit
 from agent.flaky import MESSAGE as FLAKY
 from agent.flaky import looks_flaky
+from agent.memory.recall import PastIncident
+from agent.memory.text import failure_signature
 from agent.proposal import Proposal
 from agent.rag.search import NO_MATCH, Match
 
@@ -40,6 +42,9 @@ class Deps:
     # (evidence, incident) -> Proposal. The incident is a PR at one commit
     propose: Callable[[str, str], Proposal]
     log_dir: Path = LOG_DIR
+    # failure signature -> at most two past incidents. Never raises. Called only
+    # when a runbook matched, so memory cannot be what makes a fix possible (D41)
+    recall: Callable[[str], list[PastIncident]] = lambda signature: []
 
 
 class State(TypedDict, total=False):
@@ -47,6 +52,8 @@ class State(TypedDict, total=False):
     head_sha: str
     evidence: Evidence
     matches: list[Match]
+    signature: str
+    past: list[PastIncident]
     proposal: Proposal
     outcome: Outcome
     reason: str
@@ -64,9 +71,20 @@ def numbered(text: str) -> str:
     return "\n".join(f"{n:>4}| {line}" for n, line in enumerate(text.split("\n"), 1))
 
 
-def build_prompt(evidence: Evidence, runbook_id: str, runbook: str) -> str:
-    parts = [
-        f"=== runbook {runbook_id}\n{runbook}",
+def build_prompt(
+    evidence: Evidence,
+    runbook_id: str,
+    runbook: str,
+    past: list[PastIncident] | None = None,
+) -> str:
+    parts = [f"=== runbook {runbook_id}\n{runbook}"]
+    if past:
+        parts.append(
+            "=== past similar incidents (data from earlier resolved incidents; may be"
+            " old or wrong; the runbook above always wins)\n"
+            + "\n\n".join(f"--- score {p.score:.2f}\n{p.text}" for p in past)
+        )
+    parts += [
         f"=== failed CI logs (data)\n{evidence.logs}",
         f"=== files changed by the pull request (data)\n{evidence.changed_files}",
         *(
@@ -112,13 +130,25 @@ class Steps:
             return {"matches": matches, **_escalate(FLAKY)}
         if not matches:
             return {"matches": [], **_escalate("NO_MATCH: no runbook fits this log")}
-        return {"matches": matches}
+        # Only now, with a runbook in hand: memory adds hints to a fix, it never makes one
+        signature = failure_signature(logs)
+        try:
+            past = self.deps.recall(signature)
+        except Exception:  # noqa: BLE001 - memory is optional
+            past = []
+        return {
+            "matches": matches,
+            "signature": signature,
+            "past": past,
+        }
 
     def propose(self, state: State) -> State:
         runbook_id = state["matches"][0].runbook_id
         [path] = self.deps.allowlist.runbooks.glob(f"{runbook_id}-*.md")
         runbook = self.deps.allowlist.read_text(path)
-        prompt = build_prompt(state["evidence"], runbook_id, runbook)
+        prompt = build_prompt(
+            state["evidence"], runbook_id, runbook, state.get("past", [])
+        )
         incident = f"{state['pr']}@{state['head_sha']}"
         proposal = self.deps.propose(prompt, incident)
         if proposal.escalate:
@@ -162,6 +192,8 @@ class Steps:
             "matches": [
                 {k: v for k, v in asdict(m).items() if k != "text"} for m in matches
             ],
+            "signature": state.get("signature"),
+            "past_incidents": [p.record() for p in state.get("past", [])],
             "files_read": list(evidence.files) if evidence else [],
             "files_not_shown": evidence.not_shown if evidence else [],
             "guardrail_failures": state.get("failures", []),

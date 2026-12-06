@@ -30,6 +30,8 @@ def no_real_github(monkeypatch: pytest.MonkeyPatch) -> None:
         raise AssertionError("a test tried to use the real GitHub")
 
     monkeypatch.setattr("backend.app.real_hub", refuse)
+    # Nor the real memory: it would load the embedding model
+    monkeypatch.setattr("backend.app.real_memories", lambda settings: refuse())
 
 
 def _url(database: str) -> str:

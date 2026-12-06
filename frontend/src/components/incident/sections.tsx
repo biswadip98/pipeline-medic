@@ -16,6 +16,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import Link from "next/link";
+
 import { LocalTime } from "@/components/local-time";
 import { githubUrl, percent, shortHash } from "@/lib/format";
 import { canDecide } from "@/lib/roles";
@@ -253,6 +255,47 @@ export function Approvals({ decisions }: { decisions: Decision[] }) {
                 hash {decision.proposal_hash}, commit {shortHash(decision.head_sha)}
               </p>
               {decision.reason ? <p className="break-words">{decision.reason}</p> : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// What memory offered the agent (D41). Hints only: the runbook decides
+export function PastIncidents({ proposal }: { proposal: ProposalRecord | undefined }) {
+  if (!proposal) return null;
+  const past = proposal.past_incidents ?? [];
+  return (
+    <Section
+      title="Past Similar Incidents"
+      description="Earlier resolved incidents shown to the agent as hints. The runbook always wins."
+    >
+      {past.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No similar past incident.</p>
+      ) : (
+        <ul className="space-y-3">
+          {past.map((item) => (
+            <li key={item.memory_id} className="space-y-1 rounded-lg border p-3 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <ToneBadge tone="neutral">Score {item.score.toFixed(2)}</ToneBadge>
+                {item.runbook_id ? <span translate="no">{item.runbook_id}</span> : null}
+                {item.service ? <span translate="no">{item.service}</span> : null}
+                {item.incident_id && UUID.test(item.incident_id) ? (
+                  <Link
+                    href={`/incidents/${item.incident_id}`}
+                    className="rounded-sm underline underline-offset-4 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+                  >
+                    Incident {shortHash(item.incident_id)}
+                  </Link>
+                ) : null}
+              </div>
+              <pre className="whitespace-pre-wrap break-words font-mono text-xs text-muted-foreground">
+                {item.text}
+              </pre>
             </li>
           ))}
         </ul>

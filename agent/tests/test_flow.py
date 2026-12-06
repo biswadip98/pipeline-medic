@@ -9,6 +9,9 @@ from agent.budget import CallLedger
 from agent.evidence import call_tool
 from agent.flaky import MESSAGE, looks_flaky
 from agent.flow import Deps, State, diagnose
+from agent.memory.model import MemoryItem
+from agent.memory.recall import PastIncident
+from agent.memory.recall import recall as real_recall
 from agent.propose import ask
 from agent.providers import Message, MockProvider
 from agent.rag.search import index, search
@@ -103,6 +106,7 @@ def run(tmp_path: Path):
         model: object = None,
         github: FakeGitHub | None = None,
         ledger: CallLedger | None = None,
+        recall: object = None,
     ) -> State:
         provider = model or MockProvider()
         audit = AuditLog(tmp_path / "audit.jsonl")
@@ -115,6 +119,7 @@ def run(tmp_path: Path):
                 ledger.wrap(provider, incident) if ledger else provider, evidence
             ),
             log_dir=tmp_path / "proposals",
+            **({"recall": recall} if recall else {}),
         )
         return diagnose(8, deps)
 
@@ -311,3 +316,95 @@ def test_call_tool_is_the_only_door(run) -> None:
     source = Path(call_tool.__code__.co_filename).parent
     for name in ("evidence.py", "flow.py", "guardrail.py"):
         assert "mcp_server.github" not in (source / name).read_text()
+
+
+# ---- memory of past incidents (D41)
+
+
+def past(runbook: str = "RB-003", score: float = 0.4) -> PastIncident:
+    return PastIncident(
+        memory_id="m1",
+        score=score,
+        incident_id="11111111-1111-4111-8111-111111111111",
+        runbook_id=runbook,
+        service="catalog",
+        text="service: catalog\nfailure:\n  F401 unused import\nrunbook: RB-003",
+    )
+
+
+class Recall:
+    def __init__(self, found: list[PastIncident] | Exception) -> None:
+        self.found, self.asked = found, []
+
+    def __call__(self, signature: str) -> list[PastIncident]:
+        self.asked.append(signature)
+        if isinstance(self.found, Exception):
+            raise self.found
+        return self.found
+
+
+def test_past_incidents_go_into_the_prompt_as_data_below_the_runbook(run) -> None:
+    model, recall = Scripted(), Recall([past(), past(score=0.3)])
+    state = run(model=model, recall=recall)
+    assert state["outcome"] == "proposed", state["reason"]
+    [question] = model.asked
+    prompt = question[-1]["content"]
+    assert (
+        "past similar incidents" in prompt and "the runbook above always wins" in prompt
+    )
+    assert prompt.index("=== runbook RB-003") < prompt.index("past similar incidents")
+    assert "F401 unused import" in prompt and "--- score 0.40" in prompt
+    # The search used the failure's signature, not the whole log
+    [signature] = recall.asked
+    assert "F401" in signature and len(signature.splitlines()) <= 5
+    # And the people can see what was recalled
+    record = saved(state)
+    assert record["signature"] == signature
+    assert [p["memory_id"] for p in record["past_incidents"]] == ["m1", "m1"]
+
+
+def test_without_past_incidents_the_prompt_has_no_such_section(run) -> None:
+    model = Scripted()
+    run(model=model, recall=Recall([]))
+    assert "past similar incidents" not in model.asked[0][-1]["content"]
+
+
+@pytest.mark.parametrize("scenario", ["flaky-test", "workflow-bad-action"])
+def test_memory_is_not_even_asked_when_no_runbook_fits(run, scenario: str) -> None:
+    # A strong memory must never turn "no runbook" into a fix: it stays an escalation
+    model, recall = Scripted(), Recall([past(score=0.99)])
+    state = run(scenario, model, recall=recall)
+    assert state["outcome"] == "escalated"
+    assert recall.asked == [] and model.asked == []
+    assert saved(state)["past_incidents"] == []
+
+
+def test_the_runbook_wins_over_a_memory_that_names_another_one(run) -> None:
+    # The model follows the memory (RB-006); the guardrail holds it to the matched runbook
+    model = Scripted(runbook_id="RB-006")
+    state = run(model=model, recall=Recall([past(runbook="RB-006", score=0.9)]))
+    assert state["outcome"] == "rejected"
+    assert "runbook" in state["reason"]
+
+
+def test_a_failing_memory_does_not_stop_the_diagnosis(run) -> None:
+    state = run(model=Scripted(), recall=Recall(RuntimeError("memory is down")))
+    assert state["outcome"] == "proposed", state["reason"]
+    assert saved(state)["past_incidents"] == []
+
+
+def test_secrets_in_a_recalled_memory_never_reach_the_prompt_or_the_log(run) -> None:
+    secret = "ghp_" + "Zx9" * 14
+    model = Scripted()
+    leaky = past()
+    leaky = PastIncident(**{**leaky.__dict__, "text": f"token {secret}"})
+
+    item = MemoryItem("m9", f"failure: token {secret}", 0.5, {"incident_id": "x"})
+
+    class Fake:
+        def search(self, query: str, top_k: int) -> list[MemoryItem]:
+            return [item]
+
+    state = run(model=model, recall=lambda sig: real_recall(lambda: Fake(), sig))
+    assert secret not in model.asked[0][-1]["content"]
+    assert secret not in state["saved"].read_text()

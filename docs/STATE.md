@@ -3,8 +3,8 @@
 **Current milestone:** M5 Execution + verification: PR, merge, re-run CI, audit log, mem0 writes on green
 
 ## First steps
-- Trimmed scope (D34): mem0 writes on green are what is left of M5
-- Add mem0 (self-hosted, same Postgres) and write the incident only after green CI on the approved fix
+- Run one real fix to `resolved` and check the whole M5 chain on GitHub: merge, CI after the merge, memory written, recalled on a similar failure
+- Then close M5 with a milestone report
 - Rotate the tokens of `bagha` and `jetha` if not done yet (`uv run medic-admin rotate-token --name <name>`), in your own terminal
 
 ## Done
@@ -66,7 +66,10 @@
   - A resumed run still needs a fresh approval (`approval_expired` otherwise); CI that already timed out is not resumed
 - M5-2 Merge and result (D40): when the fix PR's CI is green the app squash-merges it into the broken PR's branch (only if the fix head is the commit we pushed, the broken PR head is still the approved commit, and the base is not the default branch), then watches the broken PR's CI: `resolved` or `failed_after_merge` (no revert, a dashboard alert). New statuses `merging`, `resolved`, `failed_after_merge` on the progress line, restart-safe, audited and live. The approval's time limit now applies only to starting an execution
   - Tested with a fake GitHub (all the merge checks, a restart before, during and after the merge, red CI after the merge, the stream) and the progress line. Not tried against real GitHub: please run one fix on a real chaos PR and check the merge, the new commit on the PR's branch and the result
-  - Still open for M5: mem0 writes on green
+- M5-3 Long-term memory (D41): mem0 on our Postgres + pgvector, local embeddings, no model, telemetry off. Written only when an incident is `resolved`, with a text built by our code and redacted. The agent recalls the top 2 past incidents for a failure signature into the prompt (the runbook always wins; `NO_MATCH` still escalates; memory down means no memory). The incident page shows "Past Similar Incidents" with scores and links; admins have `/memories` (list and delete, audited)
+  - Tested with no network (a guard fails any connection to another machine): the real mem0 on the test Postgres with a fake embedder, the executor's one write, the admin API, recall, the prompt, and the dashboard. Also checked by hand: the real library and model start on the dev database. Not yet seen: a real resolved incident being remembered and recalled; please run one fix to resolved, then diagnose a similar failure and look at "Past Similar Incidents"
+  - New columns `proposals.signature` and `proposals.past_incidents` are added at API start; restart `make api` (the first memory use loads the embedding model)
+  - The score threshold (0.25) was measured on three examples only; look at real scores before trusting it
 
 ## Next
 - M6 Security tests + evals in CI

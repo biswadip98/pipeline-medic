@@ -3,6 +3,7 @@
 from typing import Any
 from uuid import UUID
 
+from agent.memory.model import MemoryItem, MemoryUnavailable
 from backend.db import connect
 from fastapi.testclient import TestClient
 
@@ -65,3 +66,32 @@ def create(client: TestClient, pr: int = 8) -> UUID:
     response = client.post("/incidents", json={"pr_number": pr})
     assert response.status_code == 201, response.text
     return UUID(response.json()["id"])
+
+
+class FakeMemories:  # a stand-in for agent.memory.model.Memories
+    def __init__(self) -> None:
+        self.added: list[tuple[str, dict[str, Any]]] = []
+        self.down = False
+
+    def add(self, text: str, metadata: dict[str, Any]) -> str:
+        if self.down:
+            raise MemoryUnavailable("OperationalError")
+        self.added.append((text, metadata))
+        return f"mem-{len(self.added)}"
+
+    def find_incident(self, incident_id: str) -> MemoryItem | None:
+        for text, meta in self.added:
+            if meta["incident_id"] == incident_id:
+                return MemoryItem("x", text, None, meta)
+        return None
+
+    def search(self, query: str, top_k: int) -> list[MemoryItem]:
+        return []
+
+    def list(self, limit: int) -> list[MemoryItem]:
+        return [
+            MemoryItem(f"mem-{n}", t, None, m) for n, (t, m) in enumerate(self.added, 1)
+        ]
+
+    def delete(self, memory_id: str) -> MemoryItem | None:
+        return None

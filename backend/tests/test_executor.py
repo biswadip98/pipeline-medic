@@ -15,11 +15,11 @@ import pytest
 from backend.app import create_app
 from backend.db import connect
 from backend.events import read_changes
-from backend.executor import Executor, Stop, forbidden
+from backend.executor import Executor, Stop, forbidden, load_approved
 from backend.github_app import FULL_NAME, GitHubError
 from backend.worker import ResumeWorker
 from fastapi.testclient import TestClient
-from support import Agent, actions, add_user, record, rows
+from support import SECRET, Agent, FakeMemories, actions, add_user, record, rows
 
 MAIN = "services/catalog/app/main.py"
 FIX = f"--- a/{MAIN}\n+++ b/{MAIN}\n@@ -1,2 +1,1 @@\n-import os\n import sys\n"
@@ -263,7 +263,14 @@ class Scene:
 def build(
     make: Callable[..., TestClient], database_url: str, remote: Remote
 ) -> Callable[..., Scene]:
-    def scene(diff: str = FIX, *, auto: bool = True, ttl_minutes: int = 30) -> Scene:
+    def scene(
+        diff: str = FIX,
+        *,
+        auto: bool = True,
+        ttl_minutes: int = 30,
+        memories: Callable[[], Any] | None = None,
+        signature: str | None = "F401 unused import",
+    ) -> Scene:
         hub, lock = FakeHub(remote), Lock()
         executor = Executor(
             database_url,
@@ -273,6 +280,7 @@ def build(
             poll_seconds=0,
             ci_timeout_seconds=5,
             sleep=lambda s: None,
+            memories=memories,
         )
         trigger = Trigger(executor, auto)
         files = [MAIN]
@@ -280,6 +288,7 @@ def build(
             record(
                 head_sha=remote.head_sha,
                 proposal={"fix_diff": diff, "files_changed": files},
+                signature=signature,
             )
         )
         client = make(agent, live_head=lambda pr: remote.head_sha, execute=trigger)
@@ -1084,3 +1093,107 @@ def test_the_stream_sees_the_new_statuses(build: Callable[..., Scene]) -> None:
     assert state and state["status"] == "resolved"
     assert state["execution"]["merge_sha"] == "c" * 40
     assert "execution.merged" in [e["action"] for e in entries]
+
+
+# ---- memory is written once, and only when resolved (D41)
+
+
+@pytest.fixture
+def scene_with_memory(
+    build: Callable[..., Any],
+) -> Callable[..., tuple[Any, FakeMemories]]:
+    def go(**options: Any) -> tuple[Any, FakeMemories]:
+        memories = FakeMemories()
+        return build(memories=lambda: memories, **options), memories
+
+    return go
+
+
+def test_a_resolved_incident_is_remembered_once_with_our_own_text(
+    scene_with_memory: Callable[..., tuple[Any, FakeMemories]], database_url: str
+) -> None:
+    s, memories = scene_with_memory()
+    s.approve()
+    assert s.status() == "resolved"
+    [(text, meta)] = memories.added
+    assert meta == {
+        "incident_id": str(s.incident),
+        "runbook_id": "RB-003",
+        "service": "catalog",
+        "approver": "bob",
+        "pr_number": 8,
+    }
+    for fact in (
+        "F401 unused import",
+        "runbook: RB-003",
+        "approved by: bob",
+        f"incident: {s.incident}",
+    ):
+        assert fact in text
+    assert SECRET not in text
+    assert "memory.written" in actions(database_url)
+    # Writing again (a restart right after the status changed) does not duplicate it
+    with connect(database_url) as connection:
+        approved = load_approved(connection, s.incident, timedelta(minutes=30))
+    assert approved is not None
+    s.executor._remember(approved)
+    assert len(memories.added) == 1 and "memory.skipped" in actions(database_url)
+
+
+@pytest.mark.parametrize(
+    "setup",
+    [
+        lambda s: setattr(s.hub, "ci", ["failure"]),
+        lambda s: setattr(s.hub, "target_ci", ["failure"]),
+        lambda s: setattr(s.hub, "merge_error", 405),
+    ],
+)
+def test_nothing_is_remembered_unless_the_incident_is_resolved(
+    scene_with_memory: Callable[..., tuple[Any, FakeMemories]],
+    setup: Callable[[Any], None],
+) -> None:
+    s, memories = scene_with_memory()
+    setup(s)
+    s.approve()
+    assert s.status() != "resolved" and memories.added == []
+
+
+def test_a_timed_out_target_ci_is_not_remembered(
+    scene_with_memory: Callable[..., tuple[Any, FakeMemories]],
+) -> None:
+    s, memories = scene_with_memory()
+    s.executor.ci_timeout_seconds = 0
+    s.hub.target_ci = ["pending"]
+    s.approve()
+    assert s.status() == "merging" and memories.added == []
+
+
+def test_memory_that_is_down_does_not_undo_the_resolution(
+    scene_with_memory: Callable[..., tuple[Any, FakeMemories]], database_url: str
+) -> None:
+    s, memories = scene_with_memory()
+    memories.down = True
+    s.approve()
+    assert s.status() == "resolved"
+    [failed] = rows(
+        database_url,
+        "SELECT details FROM audit_log WHERE action = 'memory.write_failed'",
+    )
+    assert failed["details"] == {"code": "MemoryUnavailable"}
+
+
+def test_an_incident_without_a_failure_signature_is_not_remembered(
+    scene_with_memory: Callable[..., tuple[Any, FakeMemories]], database_url: str
+) -> None:
+    s, memories = scene_with_memory(signature=None)
+    s.approve()
+    assert s.status() == "resolved" and memories.added == []
+    assert "memory.skipped" in actions(database_url)
+
+
+def test_without_a_memory_the_executor_works_as_before(
+    build: Callable[..., Any],
+) -> None:
+    s = build()
+    s.approve()
+    assert s.status() == "resolved"

@@ -9,6 +9,8 @@ from datetime import timedelta
 from typing import Annotated
 from uuid import UUID
 
+from agent.memory.mem0_store import real_memories
+from agent.memory.model import Memories, MemoryItem
 from agent.propose import load_settings
 from agent.rag.store import DEFAULT_URL
 from fastapi import (
@@ -37,6 +39,7 @@ from backend.schemas import (
     GitHubSignIn,
     IncidentDetail,
     IncidentSummary,
+    MemoryOut,
     MeOut,
     NewIncident,
     Reject,
@@ -51,6 +54,9 @@ READ = {"viewer", "investigator", "approver", "admin"}
 INVESTIGATE = READ - {"viewer"}
 # Exactly "approver": an admin manages users and should not also sign off fixes
 DECIDE = {"approver"}
+# Memories can be read and deleted by admins only: they feed later prompts
+ADMIN = {"admin"}
+MEMORY_LIST_LIMIT = 100
 DEFAULT_TTL_MINUTES = 30
 
 
@@ -71,6 +77,7 @@ def create_app(
     events_lifetime_seconds: float = 300.0,
     verify_github: Verifier | None = None,
     resumer: Executor | None = None,
+    memories: Callable[[], Memories] | None = None,
     resume_interval_seconds: float = DEFAULT_INTERVAL,
 ) -> FastAPI:
     settings = load_settings()
@@ -88,7 +95,11 @@ def create_app(
     )
 
     # Runs after an approval. By default: the real one, which talks to GitHub
-    real = Executor(url, real_hub, ttl) if execute is None else None
+    # Long-term memory (D41). The real one is built on first use and may be down
+    get_memories = memories or (lambda: real_memories(settings))
+    real = (
+        Executor(url, real_hub, ttl, memories=get_memories) if execute is None else None
+    )
     run_execution = execute or real
     assert run_execution is not None
     # Finishes executions a restart interrupted (D39). A test that injects its own
@@ -162,6 +173,7 @@ def create_app(
     reader = Depends(needs(READ))
     investigator = Depends(needs(INVESTIGATE))
     decider = Depends(needs(DECIDE))
+    admin = Depends(needs(ADMIN))
 
     def refused(refusal: Refusal) -> HTTPException:
         detail = {"code": refusal.code, "message": refusal.message}
@@ -328,6 +340,39 @@ def create_app(
             store.audit(connection, "session.checked", actor=user.name)
         return MeOut(name=user.name, role=user.role, via=user.via)
 
+    # Memory, for admins (D41). Every look and every delete is audited, without the text
+    @app.get("/memories")
+    def list_memories(user: Annotated[User, admin]) -> list[MemoryOut]:
+        try:
+            items = get_memories().list(MEMORY_LIST_LIMIT)
+        except Exception:  # noqa: BLE001 - any trouble means "not available"
+            raise HTTPException(
+                status_code=503, detail="memory is not available"
+            ) from None
+        with connect(url) as connection:
+            store.audit(connection, "memory.listed", actor=user.name, count=len(items))
+        return [_memory_out(i) for i in items]
+
+    @app.delete("/memories/{memory_id}", status_code=204)
+    def delete_memory(memory_id: UUID, user: Annotated[User, admin]) -> Response:
+        try:
+            gone = get_memories().delete(str(memory_id))
+        except Exception:  # noqa: BLE001
+            raise HTTPException(
+                status_code=503, detail="memory is not available"
+            ) from None
+        if gone is None:
+            raise HTTPException(status_code=404, detail="no such memory")
+        with connect(url) as connection:
+            store.audit(
+                connection,
+                "memory.deleted",
+                actor=user.name,
+                memory_id=gone.id,
+                incident=gone.metadata.get("incident_id"),
+            )
+        return Response(status_code=204)
+
     @app.get("/incidents/{incident_id}/audit")
     def get_incident_audit(
         incident_id: UUID, user: Annotated[User, reader]
@@ -442,3 +487,21 @@ def create_app(
         return IncidentDetail(**incident)
 
     return app
+
+
+def _memory_out(item: MemoryItem) -> MemoryOut:
+    meta = item.metadata
+
+    def text(key: str) -> str | None:
+        value = meta.get(key)
+        return value if isinstance(value, str) else None
+
+    return MemoryOut(
+        id=item.id,
+        text=item.text,
+        incident_id=text("incident_id"),
+        runbook_id=text("runbook_id"),
+        service=text("service"),
+        approver=text("approver"),
+        created_at=item.created_at,
+    )

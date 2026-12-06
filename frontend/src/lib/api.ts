@@ -16,10 +16,15 @@ export class ApiError extends Error {
   }
 }
 
-async function send(path: string, token: string, body?: unknown): Promise<Response> {
+async function send(
+  path: string,
+  token: string,
+  body?: unknown,
+  method: "GET" | "POST" | "DELETE" = body === undefined ? "GET" : "POST",
+): Promise<Response> {
   try {
     return await fetch(`${apiUrl()}${path}`, {
-      method: body === undefined ? "GET" : "POST",
+      method,
       headers:
         body === undefined
           ? { Authorization: `Bearer ${token}` }
@@ -125,6 +130,21 @@ export async function apiPost(path: string, body: unknown): Promise<PostResult> 
   let response: Response;
   try {
     response = await send(path, token, body);
+  } catch {
+    return { status: 0, data: null };
+  }
+  if (response.status === 401) redirect("/login?expired=1");
+  const data: unknown = await response.json().catch(() => null);
+  return { status: response.status, data };
+}
+
+// For server actions that delete. Same rules as apiPost.
+export async function apiDelete(path: string): Promise<PostResult> {
+  const token = await readToken();
+  if (!token) redirect("/login");
+  let response: Response;
+  try {
+    response = await send(path, token, undefined, "DELETE");
   } catch {
     return { status: 0, data: null };
   }

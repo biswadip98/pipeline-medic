@@ -148,8 +148,9 @@ def add_proposal(
     proposal = record["proposal"]
     row = connection.execute(
         "INSERT INTO proposals (incident_id, outcome, status, reason, runbook_id,"
-        " head_sha, proposal, diff_sha256, guardrail_failures, matches, files_read)"
-        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
+        " head_sha, proposal, diff_sha256, guardrail_failures, matches, files_read,"
+        " signature, past_incidents)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
         (
             incident_id,
             record["outcome"],
@@ -162,6 +163,8 @@ def add_proposal(
             Jsonb(record["guardrail_failures"]),
             Jsonb(record["matches"]),
             Jsonb(record["files_read"]),
+            record.get("signature"),
+            Jsonb(record.get("past_incidents", [])),
         ),
     ).fetchone()
     assert row is not None
