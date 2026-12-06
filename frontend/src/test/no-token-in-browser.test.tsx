@@ -134,10 +134,14 @@ describe("the pages", () => {
     vi.restoreAllMocks();
   });
 
+  let role = "viewer";
+
   function api() {
     return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
-      const body = url.includes("/audit")
+      const body = url.endsWith("/me")
+        ? { name: "bagha", role }
+        : url.includes("/audit")
         ? [{ id: 1, time: "2026-12-05T05:36:07Z", actor: "bagha", action: "incident.created", details: {} }]
         : url.includes("/incidents/")
           ? DETAIL
@@ -166,6 +170,58 @@ describe("the pages", () => {
     for (const sent of headers) {
       expect(sent).toEqual({ Authorization: `Bearer ${FAKE_TOKEN}` });
     }
+  });
+
+  it("show the reason once: the header repeats it only when it differs", async () => {
+    const detail = { ...DETAIL, reason: DETAIL.proposals[0].proposal?.reason ?? "" };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      const body = url.endsWith("/me")
+        ? { name: "bagha", role }
+        : url.includes("/audit")
+          ? []
+          : detail;
+      return new Response(JSON.stringify(body), { status: 200 });
+    });
+    const { default: IncidentPage } = await import("@/app/incidents/[id]/page");
+    const html = renderToStaticMarkup(
+      await IncidentPage({ params: Promise.resolve({ id: SUMMARY.id }) }),
+    );
+    expect(html.split("Read it with a default.").length - 1).toBe(1);
+  });
+
+  it.each([
+    ["viewer", false, false],
+    ["investigator", true, false],
+    ["approver", true, true],
+    ["admin", true, false],
+  ])("show %s the report form: %s, the decision buttons: %s", async (who, report, decide) => {
+    role = who;
+    const proposed = {
+      ...DETAIL,
+      status: "proposed",
+      proposals: [{ ...DETAIL.proposals[0], status: "proposed" }],
+    };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      const body = url.endsWith("/me")
+        ? { name: "x", role }
+        : url.includes("/audit")
+          ? []
+          : url.includes("/incidents/")
+            ? proposed
+            : [SUMMARY];
+      return new Response(JSON.stringify(body), { status: 200 });
+    });
+    const { default: IncidentsPage } = await import("@/app/page");
+    const { default: IncidentPage } = await import("@/app/incidents/[id]/page");
+    const list = renderToStaticMarkup(await IncidentsPage());
+    const detail = renderToStaticMarkup(
+      await IncidentPage({ params: Promise.resolve({ id: SUMMARY.id }) }),
+    );
+    expect(list.includes("Report Incident")).toBe(report);
+    expect(detail.includes("Approve This Change")).toBe(decide);
+    role = "viewer";
   });
 
   it("send a visitor without a cookie to the login page and never call the API", async () => {

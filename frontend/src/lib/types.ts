@@ -83,3 +83,8 @@ export interface AuditEntry {
   action: string;
   details: Record<string, unknown>;
 }
+
+export interface Me {
+  name: string;
+  role: string;
+}

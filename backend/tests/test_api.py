@@ -251,3 +251,13 @@ def test_list_and_detail_show_the_runbook_of_the_newest_proposal(
         [listed] = client.get("/incidents").json()
         detail = client.get(f"/incidents/{incident}").json()
     assert listed["runbook_id"] == detail["runbook_id"] == "RB-003"
+
+
+def test_me_tells_who_and_which_role_and_needs_a_token(
+    make: Callable[..., TestClient], database_url: str
+) -> None:
+    with make(Agent()) as client:
+        assert client.get("/me").json() == {"name": "ida", "role": "investigator"}
+        client.headers.pop("Authorization")
+        assert client.get("/me").status_code == 401
+    assert "session.checked" in actions(database_url)

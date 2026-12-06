@@ -1,3 +1,4 @@
+import { DecisionPanel } from "@/components/decision-panel";
 import { DiffView } from "@/components/diff-view";
 import { StatusBadge, ToneBadge } from "@/components/status-badge";
 import {
@@ -15,7 +16,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatTime, githubUrl, percent, shortHash } from "@/lib/format";
+import { LocalTime } from "@/components/local-time";
+import { githubUrl, percent, shortHash } from "@/lib/format";
+import { canDecide } from "@/lib/roles";
 import type {
   AuditEntry,
   Decision,
@@ -186,6 +189,48 @@ export function Guardrail({ proposal }: { proposal: ProposalRecord | undefined }
   return <Section title="Guardrail Result">{body}</Section>;
 }
 
+// Buttons only for approvers, and only while a proposal waits. This is a
+// convenience: the API refuses anyone else and every stale approval itself.
+export function Decision({
+  incidentId,
+  incidentStatus,
+  proposal,
+  role,
+}: {
+  incidentId: string;
+  incidentStatus: string;
+  proposal: ProposalRecord | undefined;
+  role: string;
+}) {
+  if (
+    incidentStatus !== "proposed" ||
+    !proposal?.proposal ||
+    !proposal.diff_sha256 ||
+    proposal.status !== "proposed"
+  ) {
+    return null;
+  }
+  return (
+    <Section
+      title="Decision"
+      description="Approving is for exactly the change and hash shown above."
+    >
+      {canDecide(role) ? (
+        <DecisionPanel
+          incidentId={incidentId}
+          proposalId={proposal.id}
+          proposalHash={proposal.diff_sha256}
+        />
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          Waiting for an approver. Your role (<span translate="no">{role}</span>) cannot
+          approve or reject.
+        </p>
+      )}
+    </Section>
+  );
+}
+
 export function Approvals({ decisions }: { decisions: Decision[] }) {
   return (
     <Section title="Approvals" description="Who decided, on which exact proposal.">
@@ -202,12 +247,7 @@ export function Approvals({ decisions }: { decisions: Decision[] }) {
                 <span translate="no">
                   {decision.approver} ({decision.approver_role})
                 </span>
-                <time
-                  dateTime={decision.created_at}
-                  className="text-muted-foreground tabular-nums"
-                >
-                  {formatTime(decision.created_at)}
-                </time>
+                <span className="text-muted-foreground tabular-nums"><LocalTime iso={decision.created_at} /></span>
               </div>
               <p className="break-all font-mono text-xs text-muted-foreground" translate="no">
                 hash {decision.proposal_hash}, commit {shortHash(decision.head_sha)}
@@ -296,12 +336,7 @@ export function AuditTimeline({ entries }: { entries: AuditEntry[] }) {
                 <span className="text-muted-foreground" translate="no">
                   by {entry.actor}
                 </span>
-                <time
-                  dateTime={entry.time}
-                  className="text-xs text-muted-foreground tabular-nums"
-                >
-                  {formatTime(entry.time)}
-                </time>
+                <span className="text-xs text-muted-foreground tabular-nums"><LocalTime iso={entry.time} /></span>
               </div>
               {Object.keys(entry.details).length > 0 ? (
                 <p className="break-words font-mono text-xs text-muted-foreground" translate="no">

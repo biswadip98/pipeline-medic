@@ -9,7 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatTime } from "@/lib/format";
+import { LocalTime } from "@/components/local-time";
 import type { IncidentSummary } from "@/lib/types";
 
 export function IncidentList({ incidents }: { incidents: IncidentSummary[] }) {
@@ -49,7 +49,7 @@ export function IncidentList({ incidents }: { incidents: IncidentSummary[] }) {
             <TableCell translate="no">{incident.runbook_id ?? "–"}</TableCell>
             <TableCell translate="no">{incident.created_by ?? "–"}</TableCell>
             <TableCell className="tabular-nums text-muted-foreground">
-              <time dateTime={incident.created_at}>{formatTime(incident.created_at)}</time>
+              <LocalTime iso={incident.created_at} />
             </TableCell>
           </TableRow>
         ))}

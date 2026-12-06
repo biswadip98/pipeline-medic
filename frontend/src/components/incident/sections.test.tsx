@@ -3,12 +3,16 @@ import { describe, expect, it } from "vitest";
 
 import {
   Approvals,
+  Decision,
   ExecutionPanel,
   Guardrail,
   Matches,
   RootCause,
 } from "@/components/incident/sections";
 import { DETAIL } from "@/test/fixtures";
+import { vi } from "vitest";
+
+vi.mock("@/app/actions", () => ({ approveProposal: vi.fn(), rejectProposal: vi.fn() }));
 
 const proposal = DETAIL.proposals[0];
 
@@ -66,5 +70,30 @@ describe("incident sections", () => {
     };
     render(<ExecutionPanel execution={execution} />);
     expect(screen.queryByRole("link")).toBeNull();
+  });
+});
+
+describe("Decision (who sees the buttons)", () => {
+  const waiting = { ...proposal, status: "proposed" };
+  const show = (role: string, status = "proposed", p = waiting) =>
+    render(<Decision incidentId={DETAIL.id} incidentStatus={status} proposal={p} role={role} />);
+
+  it("shows Approve and Reject to an approver", () => {
+    show("approver");
+    expect(screen.getByRole("button", { name: "Approve This Change" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reject" })).toBeInTheDocument();
+  });
+
+  it.each(["viewer", "investigator", "admin"])("hides the buttons from %s", (role) => {
+    show(role);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getByText(/Waiting for an approver/)).toBeInTheDocument();
+  });
+
+  it("shows nothing once the proposal has been decided, or when it was blocked", () => {
+    const { container } = show("approver", "approved", { ...waiting, status: "approved" });
+    expect(container).toBeEmptyDOMElement();
+    const blocked = show("approver", "rejected", { ...waiting, status: "blocked" });
+    expect(blocked.container).toBeEmptyDOMElement();
   });
 });

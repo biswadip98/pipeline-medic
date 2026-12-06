@@ -1,8 +1,11 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { checkToken } from "@/lib/api";
+import { IDLE, type ActionState } from "@/lib/action-state";
+import { apiPost, checkToken } from "@/lib/api";
+import { refusalMessage } from "@/lib/refusal";
 import { clearToken, saveToken } from "@/lib/session";
 
 export interface LoginState {
@@ -32,4 +35,77 @@ export async function login(
 export async function logout(): Promise<void> {
   await clearToken();
   redirect("/login");
+}
+
+// Everything below only forwards to the API with the cookie's token. The API
+// decides whether the role may do it; hiding buttons is not the protection.
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const HASH = /^[0-9a-f]{64}$/;
+
+function text(form: FormData, name: string): string {
+  const value = form.get(name);
+  return typeof value === "string" ? value.trim() : "";
+}
+
+export async function reportIncident(
+  _previous: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  const pr = Number(text(form, "pr"));
+  if (!Number.isInteger(pr) || pr < 1) {
+    return { ...IDLE, error: "Enter the pull request number, such as 13." };
+  }
+  const { status, data } = await apiPost("/incidents", { pr_number: pr });
+  // 502: the agent failed, but the incident exists and says so
+  const id =
+    typeof data === "object" && data !== null
+      ? ((data as { id?: unknown; detail?: { incident_id?: unknown } }).id ??
+        (data as { detail?: { incident_id?: unknown } }).detail?.incident_id)
+      : null;
+  if ((status === 201 || status === 502) && typeof id === "string" && UUID.test(id)) {
+    redirect(`/incidents/${id}`);
+  }
+  return { ...IDLE, error: refusalMessage(status, data) };
+}
+
+export async function approveProposal(
+  _previous: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  const incident = text(form, "incident_id");
+  const proposal = text(form, "proposal_id");
+  const hash = text(form, "proposal_hash");
+  if (!UUID.test(incident) || !UUID.test(proposal) || !HASH.test(hash)) {
+    return { ...IDLE, error: "This page is out of date. Reload it and try again." };
+  }
+  const { status, data } = await apiPost(`/incidents/${incident}/approve`, {
+    proposal_id: proposal,
+    proposal_hash: hash,
+  });
+  if (status === 200 || status === 201) {
+    revalidatePath(`/incidents/${incident}`);
+    return { error: null, done: true };
+  }
+  return { ...IDLE, error: refusalMessage(status, data) };
+}
+
+export async function rejectProposal(
+  _previous: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  const incident = text(form, "incident_id");
+  const reason = text(form, "reason");
+  if (!UUID.test(incident)) {
+    return { ...IDLE, error: "This page is out of date. Reload it and try again." };
+  }
+  if (!reason || reason.length > 1000) {
+    return { ...IDLE, error: "Give a reason of 1 to 1000 characters." };
+  }
+  const { status, data } = await apiPost(`/incidents/${incident}/reject`, { reason });
+  if (status === 200 || status === 201) {
+    revalidatePath(`/incidents/${incident}`);
+    return { error: null, done: true };
+  }
+  return { ...IDLE, error: refusalMessage(status, data) };
 }
