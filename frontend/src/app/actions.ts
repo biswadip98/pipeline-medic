@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
+import { devTokenLogin } from "@/lib/config";
 import { IDLE, type ActionState } from "@/lib/action-state";
 import { apiPost, checkToken, signOutOnServer } from "@/lib/api";
 import { refusalMessage } from "@/lib/refusal";
@@ -13,6 +14,7 @@ export interface LoginState {
 }
 
 const MESSAGES = {
+  off: "Token sign-in is turned off. Sign in with GitHub.",
   empty: "Paste your API token to sign in.",
   invalid: "That token was not accepted. Check it, or ask an admin for a new one.",
   unreachable: "Cannot reach the API. Start it with make api, then try again.",
@@ -24,6 +26,8 @@ export async function login(
   _previous: LoginState,
   form: FormData,
 ): Promise<LoginState> {
+  // Hiding the form is not enough: the action itself must refuse too
+  if (!devTokenLogin()) return { error: MESSAGES.off };
   const token = String(form.get("token") ?? "").trim();
   if (!token || token.length > 200) return { error: MESSAGES.empty };
   const result = await checkToken(token);

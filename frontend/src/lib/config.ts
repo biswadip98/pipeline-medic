@@ -10,6 +10,12 @@ export function cookieSecure(): boolean {
   return process.env.COOKIE_SECURE === "true";
 }
 
+// Pasting an API token is for development and the four-eyes demo (one GitHub
+// account, two people). Off unless this is exactly "true" (D39)
+export function devTokenLogin(): boolean {
+  return process.env.DEV_TOKEN_LOGIN === "true";
+}
+
 const DEFAULT_REDIRECT = "http://127.0.0.1:3000/api/auth/github/callback";
 
 // Fixed in settings, never taken from the request's Host header, so a forged

@@ -5,7 +5,6 @@
 ## First steps
 - Trimmed scope (D34): merge the fix PR after approval, re-run CI, mem0 writes on green, resume a CI watch after a restart
 - Merge only an approved fix PR whose CI is green; the app merges, never the agent, and never pushes to `main`
-- Make the executor resume a CI watch after a server restart
 - Add mem0 (self-hosted, same Postgres) and write the incident only after green CI on the approved fix
 - Rotate the tokens of `bagha` and `jetha` if not done yet (`uv run medic-admin rotate-token --name <name>`), in your own terminal
 
@@ -62,7 +61,10 @@
   - Checked by hand: signing in with GitHub works in a real browser (redirect, callback, landing on the incidents page)
 - M4-5 Header shows who is signed in, e.g. `jetha · approver · via GitHub` or `via token`: `GET /me` now says how the request signed in
 - M4 Dashboard (Next.js) + GitHub login + RBAC
-  - Not yet seen in a browser for every role (viewer, investigator, approver, admin): the role rules are tested and enforced by the API, so this is a look-and-feel check
+  - Not yet seen in a browser for every role (viewer, investigator, approver, admin): the role rules are tested and enforced by the API, so this is a look-and-feel check, skipped on purpose (decided: the API enforces roles and tests cover them)
+- M5-1 `DEV_TOKEN_LOGIN` (off by default, on in the local `.env`) and restart-safe execution (D39): a worker thread resumes executions stuck in `executing` or `fix_pr_opened` (CI pending) on API start and every 30s, one handler per incident through a Postgres advisory lock
+  - Tested with a fake GitHub and a simulated kill: stop during the CI watch, start again, the status reaches `verified` with one PR and the audit rows `execution.resumed` and `execution.verified`. Not tried by killing a real API during a real CI run: please try it once on a real fix PR
+  - A resumed run still needs a fresh approval (`approval_expired` otherwise); CI that already timed out is not resumed
 
 ## Next
 - M6 Security tests + evals in CI

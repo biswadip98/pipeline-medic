@@ -16,7 +16,8 @@ import re
 import subprocess
 import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
@@ -33,6 +34,8 @@ from backend.github_app import FULL_NAME, AppConfig, GitHubApp, GitHubError
 logger = logging.getLogger(__name__)
 
 ACTOR = "executor"
+# First half of the advisory-lock key; the second half is the incident id's hash
+LOCK_CLASS = 7426
 # Only this shape can be pushed: a fixed prefix and the incident's UUID
 BRANCH = re.compile(r"^fix/incident-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 SHA = re.compile(r"^[0-9a-f]{40}$")
@@ -218,6 +221,15 @@ def load_approved(
     )
 
 
+def unfinished_ids(connection: psycopg.Connection) -> list[UUID]:
+    found = connection.execute(
+        "SELECT incident_id FROM executions WHERE status = 'executing'"
+        " OR (status = 'fix_pr_opened' AND ci_state = 'pending')"
+        " ORDER BY created_at, id"
+    ).fetchall()
+    return [row["incident_id"] for row in found]
+
+
 class Executor:
     """Call it with an incident id. It never raises: a failure is recorded."""
 
@@ -246,18 +258,110 @@ class Executor:
             if claimed is None:
                 return
             execution_id, approved = claimed
-            try:
-                self._run(execution_id, approved)
-            except Stop as stop:
-                self._fail(execution_id, incident_id, stop.code)
-            except GitHubError as error:
-                self._fail(execution_id, incident_id, f"github: {error.code}"[:80])
-            except Exception as error:  # noqa: BLE001 - recorded, never raised
-                self._fail(execution_id, incident_id, type(error).__name__)
+            with self._held(incident_id) as got:
+                # False: the resume worker took it a moment ago, and it will finish it
+                if got:
+                    self._guarded(
+                        execution_id,
+                        incident_id,
+                        lambda: self._run(execution_id, approved),
+                    )
         except Exception as error:  # noqa: BLE001 - the background task must not crash
             logger.error(
                 "execution of incident %s broke: %s", incident_id, type(error).__name__
             )
+
+    def _guarded(
+        self, execution_id: UUID, incident_id: UUID, work: Callable[[], None]
+    ) -> None:
+        """Run the work; whatever goes wrong is recorded as a short code."""
+        try:
+            work()
+        except Stop as stop:
+            self._fail(execution_id, incident_id, stop.code)
+        except GitHubError as error:
+            self._fail(execution_id, incident_id, f"github: {error.code}"[:80])
+        except Exception as error:  # noqa: BLE001 - recorded, never raised
+            self._fail(execution_id, incident_id, type(error).__name__)
+
+    # -- one worker per execution (D39) -------------------------------------------
+
+    @contextmanager
+    def _held(self, incident_id: UUID) -> Iterator[bool]:
+        """A Postgres advisory lock on this incident, held while its connection lives.
+
+        The lock belongs to the connection, so if this process dies the database
+        drops it by itself and another worker can take over: no lease to expire.
+        """
+        connection = psycopg.connect(self.url, autocommit=True)
+        try:
+            row = connection.execute(
+                "SELECT pg_try_advisory_lock(%s::int, hashtext(%s))",
+                (LOCK_CLASS, str(incident_id)),
+            ).fetchone()
+            yield bool(row and row[0])
+        finally:
+            connection.close()
+
+    def unfinished(self) -> list[UUID]:
+        """Incidents whose execution was interrupted: starting, or watching CI.
+
+        A CI that already ended as `timeout` or `unavailable` is not listed: it
+        would be watched again for ever.
+        """
+        with connect(self.url) as connection:
+            return unfinished_ids(connection)
+
+    def resume(self, incident_id: UUID) -> None:
+        """Carry on an interrupted execution. Never raises. Safe to call twice."""
+        try:
+            with self._held(incident_id) as got:
+                if got:
+                    self._resume_locked(incident_id)
+        except Exception as error:  # noqa: BLE001 - the worker must not crash
+            logger.error(
+                "resuming incident %s broke: %s", incident_id, type(error).__name__
+            )
+
+    def _resume_locked(self, incident_id: UUID) -> None:
+        with connect(self.url) as connection:
+            # Looked at again under the lock: the owner may have finished meanwhile
+            row = connection.execute(
+                "SELECT id, status, fix_sha, ci_state FROM executions"
+                " WHERE incident_id = %s",
+                (incident_id,),
+            ).fetchone()
+            if row is None or incident_id not in unfinished_ids(connection):
+                return
+            store.audit(
+                connection,
+                "execution.resumed",
+                incident_id,
+                actor=ACTOR,
+                status=row["status"],
+            )
+        execution_id = row["id"]
+        if row["status"] == "fix_pr_opened":
+            # The PR exists: only the CI result is missing
+            try:
+                hub = self._hub()
+            except Exception:  # noqa: BLE001 - GitHub not set up now; try next time
+                return
+            self._guarded(
+                execution_id,
+                incident_id,
+                lambda: self._watch(hub, execution_id, incident_id, row["fix_sha"]),
+            )
+            return
+        with connect(self.url) as connection:
+            approved = load_approved(connection, incident_id, self.ttl)
+        if approved is None:
+            self._fail(execution_id, incident_id, "not_approved")
+            return
+        # The same steps as a first run: an opened PR is adopted, a pushed branch is the same commit
+        self._guarded(
+            execution_id, incident_id, lambda: self._run(execution_id, approved)
+        )
 
     # -- the claim: at most one execution per incident --------------------------
 

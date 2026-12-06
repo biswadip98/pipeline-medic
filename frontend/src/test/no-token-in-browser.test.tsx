@@ -85,6 +85,7 @@ describe("the source", () => {
 
 describe("login", () => {
   beforeEach(() => {
+    vi.stubEnv("DEV_TOKEN_LOGIN", "true");
     cookieStore.values.clear();
     cookieStore.set.mockClear();
     vi.restoreAllMocks();
