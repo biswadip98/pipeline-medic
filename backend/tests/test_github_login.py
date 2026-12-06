@@ -53,7 +53,7 @@ def test_a_linked_person_gets_a_session_that_works_like_a_token(
     assert (body["name"], body["role"]) == ("ada", "approver")
     assert body["session_token"].startswith("pms_")
     me = client.get("/me", headers={"Authorization": f"Bearer {body['session_token']}"})
-    assert me.json() == {"name": "ada", "role": "approver"}
+    assert me.json() == {"name": "ada", "role": "approver", "via": "github"}
     # Only a hash is kept; GitHub's token is never stored
     dump = str(rows(database_url, "SELECT * FROM sessions")) + str(
         rows(database_url, "SELECT * FROM audit_log")

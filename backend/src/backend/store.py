@@ -62,9 +62,9 @@ def find_user(connection: psycopg.Connection, token: str) -> dict[str, Any] | No
     """The user of an API token, or of a session that has not expired (database clock)."""
     hashed = hash_token(token)
     return connection.execute(
-        "SELECT id, name, role FROM users WHERE token_hash = %s"
+        "SELECT id, name, role, 'token' AS via FROM users WHERE token_hash = %s"
         " UNION ALL"
-        " SELECT u.id, u.name, u.role FROM sessions s JOIN users u ON u.id = s.user_id"
+        " SELECT u.id, u.name, u.role, 'github' AS via FROM sessions s JOIN users u ON u.id = s.user_id"
         " WHERE s.token_hash = %s AND s.expires_at > now()"
         " LIMIT 1",
         (hashed, hashed),

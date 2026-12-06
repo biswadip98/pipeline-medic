@@ -136,7 +136,7 @@ def create_app(
                 )
             if row["role"] not in roles:
                 raise HTTPException(status_code=403, detail="your role cannot do this")
-            return User(row["id"], row["name"], row["role"])
+            return User(row["id"], row["name"], row["role"], row["via"])
 
         return check
 
@@ -307,7 +307,7 @@ def create_app(
     def me(user: Annotated[User, reader]) -> MeOut:
         with connect(url) as connection:
             store.audit(connection, "session.checked", actor=user.name)
-        return MeOut(name=user.name, role=user.role)
+        return MeOut(name=user.name, role=user.role, via=user.via)
 
     @app.get("/incidents/{incident_id}/audit")
     def get_incident_audit(

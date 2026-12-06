@@ -259,7 +259,11 @@ def test_me_tells_who_and_which_role_and_needs_a_token(
     make: Callable[..., TestClient], database_url: str
 ) -> None:
     with make(Agent()) as client:
-        assert client.get("/me").json() == {"name": "ida", "role": "investigator"}
+        assert client.get("/me").json() == {
+            "name": "ida",
+            "role": "investigator",
+            "via": "token",
+        }
         client.headers.pop("Authorization")
         assert client.get("/me").status_code == 401
     assert "session.checked" in actions(database_url)

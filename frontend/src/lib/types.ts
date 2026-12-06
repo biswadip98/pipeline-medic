@@ -87,4 +87,5 @@ export interface AuditEntry {
 export interface Me {
   name: string;
   role: string;
+  via: "github" | "token";
 }

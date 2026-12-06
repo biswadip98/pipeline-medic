@@ -96,7 +96,21 @@ export async function apiGet<T>(path: string): Promise<T> {
 }
 
 // Who is signed in. Used only to hide buttons: the API checks the role again
+// Who is signed in. Used only to hide buttons: the API checks the role again
 export const getMe = cache(() => apiGet<Me>("/me"));
+
+// For the header: a missing or expired session gives null, never a redirect
+// (the login page shows the header too)
+export const peekMe = cache(async (): Promise<Me | null> => {
+  const token = await readToken();
+  if (!token) return null;
+  try {
+    const response = await send("/me", token);
+    return response.ok ? ((await response.json()) as Me) : null;
+  } catch {
+    return null;
+  }
+});
 
 export interface PostResult {
   status: number;
