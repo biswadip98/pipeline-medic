@@ -3,17 +3,18 @@ PYTHON := 3.12
 RUFF := uvx ruff@0.17.6
 
 .DEFAULT_GOAL := help
-.PHONY: help lint test db-up db-down index retrieval api
+.PHONY: help lint test db-up db-down index retrieval api ui
 
 help: ## Show available commands
 	@grep -E '^[a-z-]+:.*## ' Makefile | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
 
-lint: ## Check Python code and formatting with ruff
+lint: frontend/node_modules ## Check Python (ruff) and the dashboard (eslint, tsc)
 	$(RUFF) check --target-version py312 .
 	$(RUFF) format --check --target-version py312 .
+	cd frontend && npm run lint && npm run typecheck
 
 # uv run installs the project's dependencies first; uvx cannot see them
-test: ## Run Python tests with pytest
+test: frontend/node_modules ## Run Python tests with pytest, and the dashboard tests
 	@if [ -z "$$(git ls-files -co --exclude-standard -- '*test_*.py' '*_test.py')" ]; then \
 		echo "No tests yet."; \
 	elif [ -f pyproject.toml ]; then \
@@ -23,6 +24,7 @@ test: ## Run Python tests with pytest
 	else \
 		uvx --python $(PYTHON) pytest; \
 	fi
+	cd frontend && npm test
 
 db-up: ## Start the local Postgres with pgvector
 	docker compose up -d --wait db
@@ -39,3 +41,12 @@ retrieval: db-up ## Test runbook search with the real model and database
 # 127.0.0.1 only: tokens, but plain HTTP and no GitHub login yet (M4); never open this to a network
 api: db-up ## Start the API on http://127.0.0.1:8000 (docs at /docs)
 	uv run uvicorn backend.app:create_app --factory --host 127.0.0.1 --port 8000
+
+# npm ci installs exactly what package-lock.json says
+frontend/node_modules: frontend/package-lock.json
+	cd frontend && npm ci --no-audit --no-fund
+	@touch $@
+
+# Start `make api` first. The dashboard talks to it from the server, never from the browser (D33)
+ui: frontend/node_modules ## Start the dashboard on http://127.0.0.1:3000
+	cd frontend && npm run dev

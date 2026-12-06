@@ -4,10 +4,8 @@
 
 ## First steps
 - Rotate the tokens of `bagha` and `jetha` (`uv run medic-admin rotate-token --name <name>`), run in your own terminal, not in a chat
-- Scaffold `frontend/` (Next.js + TypeScript + Tailwind) and show the incident list from `GET /incidents`
-- Incident page: proposal diff, its hash, approve and reject buttons
+- Incident page: approve and reject buttons (the dashboard is read-only for now)
 - Replace tokens with GitHub login, mapped to the same four roles (D31)
-- Decide how the browser reaches the API (the API is 127.0.0.1 only, plain HTTP)
 
 ## Done
 - M0 Setup + memory system
@@ -44,9 +42,16 @@
 - M3-4 First real run (`docs/m3-demo.md`): PR #13 `missing-env` -> RB-006 -> approved by `jetha` -> fix PR #14 -> CI green, `verified`, all in the audit log
   - `uv run medic-admin rotate-token --name <name>` revokes a token and prints a new one (the old ones of `bagha` and `jetha` were shown in a chat)
 - M3 Vertical slice: ONE failure fixed end to end through the API
+- M4-1 Read-only dashboard (`frontend/`, D33): Next.js + TypeScript + Tailwind + shadcn/ui, reviewed `web-design-guidelines` skill (D35), `make ui` on http://127.0.0.1:3000
+  - Login with a pasted token kept in an httpOnly cookie; the server calls the API, the browser never sees a token or the API address
+  - Incidents list and incident page (root cause, runbook scores, diff, guardrail, approvals, execution, audit timeline), dark and light mode
+  - New read-only endpoint `GET /incidents/{id}/audit`; the incident list now has `runbook_id`
+  - Tested with 21 component and security tests, and by hand against the real API and database. Not looked at in a real browser by me (no screenshot tool): please open it and check the look
+  - `make lint` and `make test` now include the frontend, and so does CI
+  - Restart `make api` to get the new endpoint: the API already running on port 8000 is the old code
 
 ## Next
-- M5 Execution + verification: PR, merge, re-run CI, audit log, mem0 writes on green
+- M5 (trimmed, D34): merge after approval, re-run CI, mem0 writes on green, resume the CI watch after a restart
 - M6 Security tests + evals in CI
 - M7 Observability (Phoenix traces, token/cost panel)
 - M8 Terraform + AWS AgentCore demo, then destroy
