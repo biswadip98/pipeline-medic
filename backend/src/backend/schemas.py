@@ -77,6 +77,7 @@ class IncidentDetail(IncidentSummary):
 class MeOut(BaseModel):
     name: str
     role: str
+    via: str
 
 
 class AuditEntryOut(BaseModel):

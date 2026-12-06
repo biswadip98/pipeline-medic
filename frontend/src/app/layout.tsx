@@ -6,7 +6,8 @@ import { logout } from "@/app/actions";
 import { ThemeProvider } from "@/components/theme-provider";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
-import { readToken } from "@/lib/session";
+import { peekMe } from "@/lib/api";
+import { WhoAmI } from "@/components/who-am-i";
 
 import "./globals.css";
 
@@ -27,7 +28,7 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const signedIn = (await readToken()) !== null;
+  const me = await peekMe();
   return (
     <html
       lang="en"
@@ -53,8 +54,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               </Link>
               <div className="flex items-center gap-2">
                 <ThemeToggle />
-                {signedIn ? (
-                  <form action={logout}>
+                {me ? (
+                  <form action={logout} className="flex items-center gap-3">
+                    <WhoAmI me={me} />
                     <Button type="submit" variant="outline">
                       Sign Out
                     </Button>

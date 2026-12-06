@@ -27,6 +27,8 @@ class User:
     id: UUID
     name: str
     role: str
+    # How this request proved who it is: an API "token" or a "github" session
+    via: str = "token"
 
 
 @dataclass(frozen=True)

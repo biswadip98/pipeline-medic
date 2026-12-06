@@ -55,8 +55,11 @@
 - M4-3 Live updates (D37): `GET /incidents/{id}/events` (SSE), passed through the dashboard server, status badge, progress line (approved → executing → fix PR opened → CI running → verified/failed) and audit timeline update live, reconnect by themselves
   - 74 frontend tests (progress steps, the proxy route, reconnecting with a fake EventSource) and 456 Python tests. The stream was checked by hand on the real API and database; the browser side through the dashboard was not run for real (Next allows one dev server per folder): please restart `make api`, open an incident and watch the audit timeline while another tab does something
 - M4-4 Sign in with GitHub (D38): `Sign In With GitHub` on the login page (state + PKCE), the API verifies the token with GitHub and returns an 8 hour session; `uv run medic-admin link-github --name <user> --github <login>`; unlinked accounts are refused; "Use a token (dev only)" kept; event stream excluded from the no-store header
-  - Tests: backend (GitHub checks, refusals, expiry, logout, rotate) and frontend (redirect, callback, login page, headers). Not tried against real GitHub or in a real browser: please link your account, restart `make api` and `make ui`, and try it. The OAuth App's callback must be `http://127.0.0.1:3000/api/auth/github/callback`
-  - Still open for M4: RBAC checked in a browser as each role, and the First steps item about replacing tokens
+  - Tests: backend (GitHub checks, refusals, expiry, logout, rotate) and frontend (redirect, callback, login page, headers)
+  - Checked by hand: signing in with GitHub works in a real browser (redirect, callback, landing on the incidents page)
+- M4-5 Header shows who is signed in, e.g. `jetha · approver · via GitHub` or `via token`: `GET /me` now says how the request signed in
+- M4 Dashboard (Next.js) + GitHub login + RBAC
+  - Not yet seen in a browser for every role (viewer, investigator, approver, admin): the role rules are tested and enforced by the API
 
 ## Next
 - M5 (trimmed, D34): merge after approval, re-run CI, mem0 writes on green, resume the CI watch after a restart
