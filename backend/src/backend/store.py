@@ -141,6 +141,11 @@ def get_incident(
         (incident_id,),
     ).fetchall()
     incident["decisions"] = decisions(connection, incident_id)
+    incident["execution"] = connection.execute(
+        "SELECT id, status, branch, pr_number, pr_url, fix_sha, ci_state, error_code,"
+        " created_at, updated_at FROM executions WHERE incident_id = %s",
+        (incident_id,),
+    ).fetchone()
     return incident
 
 

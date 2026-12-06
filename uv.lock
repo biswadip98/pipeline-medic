@@ -87,8 +87,10 @@ source = { editable = "backend" }
 dependencies = [
     { name = "agent" },
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic" },
+    { name = "pyjwt", extra = ["crypto"] },
     { name = "uvicorn" },
 ]
 
@@ -96,8 +98,10 @@ dependencies = [
 requires-dist = [
     { name = "agent", editable = "agent" },
     { name = "fastapi", specifier = ">=0.115" },
+    { name = "httpx", specifier = ">=0.28" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pydantic", specifier = ">=2.9" },
+    { name = "pyjwt", extras = ["crypto"], specifier = ">=2.9" },
     { name = "uvicorn", specifier = ">=0.34" },
 ]
 

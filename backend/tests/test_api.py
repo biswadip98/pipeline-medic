@@ -192,6 +192,7 @@ def test_the_schema_can_be_created_twice(database_url: str) -> None:
     assert [n["tablename"] for n in names] == [
         "approvals",
         "audit_log",
+        "executions",
         "incidents",
         "proposals",
         "users",

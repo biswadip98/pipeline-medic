@@ -81,6 +81,19 @@ The tables are created at startup if they are missing, and the columns added in
 M3-2 are added to older databases. There is no migration tool yet, so any other
 change to a column needs a manual step.
 
+## Execution (D32)
+
+Approving a proposal starts the executor in the background. It is plain code, not
+the model: it acts as the GitHub App (`GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID`,
+`GITHUB_APP_PRIVATE_KEY_PATH` in `.env`; keep the key file outside the repo), on
+`biswadip98/shoplite` only. It fetches the approved commit, checks the diff hash
+again, applies the diff, makes lockfiles if a manifest changed, pushes
+`fix/incident-<id>`, opens a PR into the broken PR's branch and polls its CI.
+`GET /incidents/{id}` shows the `execution`. Approving again retries a run that
+failed before opening a PR; it never opens a second one. Extra audit actions:
+`execution.started`, `.cloned`, `.diff_applied`, `.lockfiles_made`, `.pushed`,
+`.pr_opened`, `.verified`, `.failed`, `.ci_unresolved`, `.skipped`, `.refused`.
+
 ## Tests
 
 `make test` needs the database (`make db-up`). Each test gets its own copy of an
@@ -88,6 +101,8 @@ empty schema, dropped afterwards, so your data is never touched. Without Docker 
 database tests are skipped on your machine and fail in CI.
 
 ## Limits
+- The CI watch runs inside the server process. If the server stops meanwhile, the
+  execution stays `fix_pr_opened` and is not picked up again.
 - Tokens never expire and there is no way to revoke one except deleting the user's
   row. The API speaks plain HTTP: keep it on `127.0.0.1` until M4.
 - The table owner can still drop the audit triggers. A separate database role for
