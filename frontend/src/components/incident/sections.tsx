@@ -290,6 +290,12 @@ export function ExecutionPanel({ execution }: { execution: Execution | null }) {
           </dd>
           <dt className="text-muted-foreground">CI</dt>
           <dd>{execution.ci_state ?? "Not started"}</dd>
+          <dt className="text-muted-foreground">CI After Merge</dt>
+          <dd>{execution.merge_sha ? (execution.target_ci_state ?? "Not started") : "Not merged yet"}</dd>
+          <dt className="text-muted-foreground">Merge Commit</dt>
+          <dd className="font-mono text-xs" translate="no">
+            {shortHash(execution.merge_sha)}
+          </dd>
           <dt className="text-muted-foreground">Branch</dt>
           <dd className="break-all font-mono text-xs" translate="no">
             {execution.branch}

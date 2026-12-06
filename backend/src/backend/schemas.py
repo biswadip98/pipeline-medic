@@ -64,6 +64,8 @@ class ExecutionOut(BaseModel):
     fix_sha: str | None
     ci_state: str | None
     error_code: str | None
+    merge_sha: str | None = None
+    target_ci_state: str | None = None
     created_at: datetime
     updated_at: datetime
 

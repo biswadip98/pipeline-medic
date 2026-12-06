@@ -2,6 +2,7 @@ import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  LiveAlert,
   LiveAuditTimeline,
   LiveConnection,
   LiveIncident,
@@ -68,6 +69,7 @@ function show(initial: LiveInitial = INITIAL) {
       <LiveStatusBadge />
       <LiveConnection />
       <LiveProgress />
+      <LiveAlert />
       <LiveAuditTimeline />
     </LiveIncident>,
   );
@@ -98,7 +100,7 @@ describe("LiveIncident", () => {
   });
 
   it("does not open a stream for an incident that has finished", () => {
-    show({ ...INITIAL, status: "verified" });
+    show({ ...INITIAL, status: "resolved" });
     expect(FakeSource.all).toHaveLength(0);
   });
 
@@ -114,10 +116,29 @@ describe("LiveIncident", () => {
     );
     expect(screen.getByText("Fix PR open")).toBeInTheDocument();
     const items = screen.getAllByRole("listitem").filter((li) => li.dataset.state);
-    expect(items.map((li) => li.dataset.state)).toEqual(["done", "done", "done", "active", "pending"]);
-    act(() => latest().emit("state", { status: "verified", execution: { status: "verified", pr_number: 14, ci_state: "success" } }));
-    expect(screen.getAllByText("Verified").length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("listitem").filter((li) => li.dataset.state === "done")).toHaveLength(5);
+    expect(items.map((li) => li.dataset.state)).toEqual(["done", "done", "done", "active", "pending", "pending", "pending"]);
+    act(() => latest().emit("state", { status: "merging", execution: { status: "merging", pr_number: 14, ci_state: "success", merge_sha: null, target_ci_state: null } }));
+    expect(screen.getAllByText("Merging").length).toBeGreaterThan(0);
+    act(() => latest().emit("state", { status: "resolved", execution: { status: "resolved", pr_number: 14, ci_state: "success", merge_sha: "c".repeat(40), target_ci_state: "success" } }));
+    expect(screen.getAllByText("Resolved").length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("listitem").filter((li) => li.dataset.state === "done")).toHaveLength(7);
+  });
+
+  it("shows a clear alert, and no revert, when CI is red after the merge", () => {
+    show();
+    act(() => latest().open());
+    expect(screen.queryByRole("alert")).toBeNull();
+    act(() =>
+      latest().emit("state", {
+        status: "failed_after_merge",
+        execution: { status: "failed_after_merge", pr_number: 14, ci_state: "success", merge_sha: "c".repeat(40), target_ci_state: "failure" },
+      }),
+    );
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Failed after merge: needs a person");
+    expect(alert).toHaveTextContent("does not revert");
+    expect(alert).toHaveTextContent("ccccccc");
+    expect(screen.queryByRole("button", { name: /revert/i })).toBeNull();
   });
 
   it("adds new audit rows once, in order", () => {

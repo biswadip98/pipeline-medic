@@ -75,6 +75,8 @@ export const DETAIL: IncidentDetail = {
     fix_sha: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     ci_state: "success",
     error_code: null,
+    merge_sha: null,
+    target_ci_state: null,
     created_at: "2026-12-05T05:47:30Z",
     updated_at: "2026-12-05T06:10:00Z",
   },

@@ -3,8 +3,7 @@
 **Current milestone:** M5 Execution + verification: PR, merge, re-run CI, audit log, mem0 writes on green
 
 ## First steps
-- Trimmed scope (D34): merge the fix PR after approval, re-run CI, mem0 writes on green, resume a CI watch after a restart
-- Merge only an approved fix PR whose CI is green; the app merges, never the agent, and never pushes to `main`
+- Trimmed scope (D34): mem0 writes on green are what is left of M5
 - Add mem0 (self-hosted, same Postgres) and write the incident only after green CI on the approved fix
 - Rotate the tokens of `bagha` and `jetha` if not done yet (`uv run medic-admin rotate-token --name <name>`), in your own terminal
 
@@ -65,6 +64,9 @@
 - M5-1 `DEV_TOKEN_LOGIN` (off by default, on in the local `.env`) and restart-safe execution (D39): a worker thread resumes executions stuck in `executing` or `fix_pr_opened` (CI pending) on API start and every 30s, one handler per incident through a Postgres advisory lock
   - Tested with a fake GitHub and a simulated kill: stop during the CI watch, start again, the status reaches `verified` with one PR and the audit rows `execution.resumed` and `execution.verified`. Not tried by killing a real API during a real CI run: please try it once on a real fix PR
   - A resumed run still needs a fresh approval (`approval_expired` otherwise); CI that already timed out is not resumed
+- M5-2 Merge and result (D40): when the fix PR's CI is green the app squash-merges it into the broken PR's branch (only if the fix head is the commit we pushed, the broken PR head is still the approved commit, and the base is not the default branch), then watches the broken PR's CI: `resolved` or `failed_after_merge` (no revert, a dashboard alert). New statuses `merging`, `resolved`, `failed_after_merge` on the progress line, restart-safe, audited and live. The approval's time limit now applies only to starting an execution
+  - Tested with a fake GitHub (all the merge checks, a restart before, during and after the merge, red CI after the merge, the stream) and the progress line. Not tried against real GitHub: please run one fix on a real chaos PR and check the merge, the new commit on the PR's branch and the result
+  - Still open for M5: mem0 writes on green
 
 ## Next
 - M6 Security tests + evals in CI

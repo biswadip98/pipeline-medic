@@ -20,7 +20,10 @@ const STATUS: Record<string, { label: string; tone: Tone }> = {
   approved: { label: "Approved", tone: "info" },
   executing: { label: "Executing", tone: "info" },
   fix_pr_opened: { label: "Fix PR open", tone: "info" },
-  verified: { label: "Verified", tone: "success" },
+  verified: { label: "Verified", tone: "info" },
+  merging: { label: "Merging", tone: "info" },
+  resolved: { label: "Resolved", tone: "success" },
+  failed_after_merge: { label: "Failed after merge", tone: "danger" },
   failed: { label: "Failed", tone: "danger" },
 };
 

@@ -16,8 +16,21 @@ STATUSES = (
     "executing",
     "fix_pr_opened",
     "verified",
+    "merging",
+    "resolved",
+    "failed_after_merge",
 )
-EXECUTION_STATUSES = ("executing", "fix_pr_opened", "verified", "failed")
+# verified = the fix PR's CI is green; then the app merges it (D40). resolved = the
+# broken PR's CI is green on its new head; failed_after_merge = it is red, a human decides
+EXECUTION_STATUSES = (
+    "executing",
+    "fix_pr_opened",
+    "verified",
+    "merging",
+    "resolved",
+    "failed",
+    "failed_after_merge",
+)
 # A proposal's own state. "blocked" is the guardrail, "rejected" is a person
 PROPOSAL_STATUSES = ("proposed", "escalated", "blocked", "approved", "rejected")
 
@@ -112,6 +125,12 @@ CREATE TABLE IF NOT EXISTS executions (
     created_at   timestamptz NOT NULL DEFAULT now(),
     updated_at   timestamptz NOT NULL DEFAULT now()
 );
+
+-- Databases made before M5-2: more statuses, and the merge's own columns
+ALTER TABLE executions ADD COLUMN IF NOT EXISTS merge_sha text;
+ALTER TABLE executions ADD COLUMN IF NOT EXISTS target_ci_state text;
+ALTER TABLE executions DROP CONSTRAINT IF EXISTS executions_status_check;
+ALTER TABLE executions ADD CONSTRAINT executions_status_check CHECK (status IN {EXECUTION_STATUSES});
 
 CREATE TABLE IF NOT EXISTS audit_log (
     id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

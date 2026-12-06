@@ -106,6 +106,16 @@ class FakeHub:
         self.ci_calls = 0
         self.ci_error = False
         self.die_in: str | None = None
+        # The merge of the fix PR into the broken PR's branch, and CI after it
+        self.merged = False
+        self.merge_sha: str | None = None
+        self.merge_calls: list[tuple[int, str]] = []
+        self.merge_error: int | None = None
+        self.default = "main"
+        self.target_ci = ["success"]
+        self.target_calls = 0
+        self.fix_head: str | None = None
+        self.broken_ref = "chaos/run-abc"
 
     def git_env(self) -> dict[str, str]:
         return {}
@@ -113,17 +123,42 @@ class FakeHub:
     def pull_request(self, number: int) -> dict[str, Any]:
         if self.opened and number == 100:
             return {
-                "head_sha": self.opened[0]["sha"],
+                "head_sha": self.fix_head or self.opened[0]["sha"],
                 "head_ref": "x",
-                "state": "open",
+                "state": "closed" if self.merged else "open",
                 "head_repo": FULL_NAME,
+                "base_ref": self.opened[0]["base"],
+                "merged": self.merged,
+                "merge_commit_sha": self.merge_sha,
             }
         return {
             "state": self.pr_state,
-            "head_ref": "chaos/run-abc",
+            "head_ref": self.broken_ref,
             "head_sha": self.pr_head,
             "head_repo": self.pr_repo,
+            "base_ref": "main",
+            "merged": False,
+            "merge_commit_sha": None,
         }
+
+    def default_branch(self) -> str:
+        return self.default
+
+    def merge_pull(self, number: int, expected_head_sha: str) -> str:
+        self.merge_calls.append((number, expected_head_sha))
+        if self.die_in == "merge_pull":
+            raise Died
+        if self.merge_error:
+            raise GitHubError("refused", self.merge_error)
+        if expected_head_sha != self.opened[0]["sha"]:
+            raise GitHubError("head changed", 409)
+        self.merged = True
+        self.merge_sha = "c" * 40
+        # The broken PR's branch now ends at the merge commit
+        self.pr_head = self.merge_sha
+        if self.die_in == "after_merge":
+            raise Died
+        return self.merge_sha
 
     def find_open_pull(self, branch: str) -> dict[str, Any] | None:
         mine = [p for p in self.opened if p["head"] == branch]
@@ -150,6 +185,11 @@ class FakeHub:
             raise Died
         if self.ci_error:
             raise GitHubError("down")
+        if sha == self.merge_sha:
+            if self.die_in == "target_ci":
+                raise Died
+            self.target_calls += 1
+            return self.target_ci[min(self.target_calls - 1, len(self.target_ci) - 1)]
         self.opened[-1]["sha"] = sha
         state = self.ci[min(self.ci_calls, len(self.ci) - 1)]
         self.ci_calls += 1
@@ -271,10 +311,16 @@ def test_an_approval_opens_one_fix_pr_and_verifies_it(
 ) -> None:
     s = build()
     assert s.approve().status_code == 201
-    assert s.status() == "verified"
+    assert s.status() == "resolved"
     row = s.execution()
-    assert (row["status"], row["ci_state"], row["error_code"]) == (
-        "verified",
+    assert (
+        row["status"],
+        row["ci_state"],
+        row["target_ci_state"],
+        row["error_code"],
+    ) == (
+        "resolved",
+        "success",
         "success",
         None,
     )
@@ -303,6 +349,9 @@ def test_every_step_is_audited(build: Callable[..., Scene], database_url: str) -
         "execution.pushed",
         "execution.pr_opened",
         "execution.verified",
+        "execution.merging",
+        "execution.merged",
+        "execution.resolved",
     ]
     who = rows(
         database_url,
@@ -315,7 +364,7 @@ def test_the_incident_shows_its_execution(build: Callable[..., Scene]) -> None:
     s = build()
     s.approve()
     body = s.client.get(f"/incidents/{s.incident}").json()
-    assert body["status"] == "verified"
+    assert body["status"] == "resolved"
     assert (
         body["execution"]["pr_number"] == 100
         and body["execution"]["ci_state"] == "success"
@@ -326,7 +375,7 @@ def test_ci_is_watched_until_it_is_final(build: Callable[..., Scene]) -> None:
     s = build()
     s.hub.ci = ["pending", "pending", "success"]
     s.approve()
-    assert s.hub.ci_calls == 3 and s.status() == "verified"
+    assert s.hub.ci_calls == 3 and s.status() == "resolved"
 
 
 def test_failing_ci_is_stored_and_the_pr_stays(build: Callable[..., Scene]) -> None:
@@ -370,7 +419,7 @@ def test_running_twice_opens_one_pr(build: Callable[..., Scene]) -> None:
     s.executor(s.incident)
     assert len(s.hub.opened) == 1 and len(rows(s.url, "SELECT 1 FROM executions")) == 1
     assert "execution.skipped" in actions(s.url)
-    assert s.status() == "verified"
+    assert s.status() == "resolved"
 
 
 def test_two_runs_at_once_open_one_pr(build: Callable[..., Scene]) -> None:
@@ -380,7 +429,7 @@ def test_two_runs_at_once_open_one_pr(build: Callable[..., Scene]) -> None:
     s.approve()
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(s.executor, [s.incident] * 4))
-    assert len(s.hub.opened) == 1 and s.status() == "verified"
+    assert len(s.hub.opened) == 1 and s.status() == "resolved"
 
 
 def test_a_pr_found_on_github_is_adopted_not_duplicated(
@@ -388,12 +437,14 @@ def test_a_pr_found_on_github_is_adopted_not_duplicated(
 ) -> None:
     s = build(auto=False)
     s.approve()
+    s.hub.ci_error = True  # the run stops at the open PR, before any merge
     s.executor(s.incident)
+    s.hub.ci_error = False
     # Lose our record, as if the process died after opening the PR
     with connect(s.url) as connection:
         connection.execute("DELETE FROM executions")
     s.executor(s.incident)
-    assert len(s.hub.opened) == 1 and s.status() == "verified"
+    assert len(s.hub.opened) == 1 and s.status() == "resolved"
 
 
 def test_a_failed_run_that_opened_no_pr_is_retried_by_approving_again(
@@ -406,7 +457,7 @@ def test_a_failed_run_that_opened_no_pr_is_retried_by_approving_again(
     assert s.hub.opened == [] and s.remote.branches() == {"main", "chaos/run-abc"}
     s.lock.fail = False
     assert s.approve().status_code == 200
-    assert s.status() == "verified" and len(s.hub.opened) == 1
+    assert s.status() == "resolved" and len(s.hub.opened) == 1
 
 
 def test_a_failed_run_with_a_pr_is_not_retried(build: Callable[..., Scene]) -> None:
@@ -557,7 +608,7 @@ def test_a_changed_manifest_gets_its_lockfile_in_the_commit(
 ) -> None:
     s = build(TOML_FIX)
     s.approve()
-    assert s.status() == "verified"
+    assert s.status() == "resolved"
     assert s.lock.calls == [("catalog", "pyproject.toml")]
     assert s.remote.files(s.branch) >= {TOML, "services/catalog/uv.lock"}
     assert s.remote.show(s.branch, "services/catalog/uv.lock") == "locked"
@@ -668,7 +719,7 @@ def wait_for(s: Scene, status: str, seconds: float = 10) -> None:
     raise AssertionError(f"status stayed {s.status()!r}, wanted {status!r}")
 
 
-def test_the_api_stops_while_ci_runs_and_the_next_start_reaches_verified(
+def test_the_api_stops_while_ci_runs_and_the_next_start_reaches_resolved(
     build: Callable[..., Scene],
 ) -> None:
     s = build(auto=False)
@@ -688,7 +739,7 @@ def test_the_api_stops_while_ci_runs_and_the_next_start_reaches_verified(
     s.hub.die_in = None
     s.hub.ci = ["pending", "pending", "success"]
     with run_api(s, restart(s)):
-        wait_for(s, "verified")
+        wait_for(s, "resolved")
 
     assert s.execution()["ci_state"] == "success"
     assert len(s.hub.opened) == 1  # carried on, did not open a second PR
@@ -697,11 +748,17 @@ def test_the_api_stops_while_ci_runs_and_the_next_start_reaches_verified(
         for r in rows(s.url, "SELECT id, action FROM audit_log ORDER BY id")
         if r["id"] > last
     ]
-    assert later == ["execution.resumed", "execution.verified"]
+    assert later == [
+        "execution.resumed",
+        "execution.verified",
+        "execution.merging",
+        "execution.merged",
+        "execution.resolved",
+    ]
     # The live stream shows it too: it reads the same state and audit rows
     state, entries = read_changes(s.url, s.incident, last)
-    assert state and state["status"] == "verified"
-    assert [e["action"] for e in entries][-1] == "execution.verified"
+    assert state and state["status"] == "resolved"
+    assert [e["action"] for e in entries][-1] == "execution.resolved"
 
 
 def test_a_run_that_died_before_opening_the_pr_is_finished(
@@ -717,7 +774,7 @@ def test_a_run_that_died_before_opening_the_pr_is_finished(
 
     s.hub.die_in = None
     with run_api(s, restart(s)):
-        wait_for(s, "verified")
+        wait_for(s, "resolved")
 
     # Same commit as before (deterministic), one PR
     assert git(remote.path, "rev-parse", s.branch) == pushed
@@ -739,7 +796,7 @@ def test_a_held_lock_keeps_a_second_worker_away(build: Callable[..., Scene]) -> 
         assert s.hub.ci_calls == 0 and s.status() == "fix_pr_opened"
         assert "execution.resumed" not in actions(s.url)
     other.resume(s.incident)
-    assert s.status() == "verified"
+    assert s.status() == "resolved"
 
 
 def test_two_workers_at_once_watch_ci_once(build: Callable[..., Scene]) -> None:
@@ -753,15 +810,16 @@ def test_two_workers_at_once_watch_ci_once(build: Callable[..., Scene]) -> None:
     s.hub.die_in = None
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(restart(s).resume, [s.incident] * 4))
-    assert s.status() == "verified"
+    assert s.status() == "resolved"
     assert actions(s.url).count("execution.verified") == 1
+    assert actions(s.url).count("execution.merged") == 1 and len(s.hub.merge_calls) == 1
     assert actions(s.url).count("execution.resumed") == 1
 
 
 def test_only_interrupted_executions_are_listed(build: Callable[..., Scene]) -> None:
     s = build()
     s.approve()
-    assert s.status() == "verified" and s.executor.unfinished() == []
+    assert s.status() == "resolved" and s.executor.unfinished() == []
     with connect(s.url) as connection:
         connection.execute(
             "UPDATE executions SET status = 'fix_pr_opened', ci_state = 'timeout'"
@@ -817,3 +875,212 @@ def test_the_worker_survives_a_failing_lookup() -> None:
         raise RuntimeError("database down")
 
     ResumeWorker(broken, lambda i: None).tick()
+
+
+# ---- the merge and the result (D40)
+
+
+def test_a_green_fix_is_merged_into_the_broken_prs_branch_and_resolved(
+    build: Callable[..., Scene],
+) -> None:
+    s = build()
+    s.hub.target_ci = ["pending", "pending", "success"]
+    s.approve()
+    row = s.execution()
+    # Exactly the commit we pushed, as the number of the fix PR: never main
+    assert s.hub.merge_calls == [(100, row["fix_sha"])]
+    assert s.hub.opened[0]["base"] == "chaos/run-abc"
+    assert (row["status"], row["merge_sha"], row["target_ci_state"]) == (
+        "resolved",
+        "c" * 40,
+        "success",
+    )
+    assert s.status() == "resolved" and s.hub.target_calls == 3
+
+
+def test_red_ci_after_the_merge_is_failed_after_merge_and_nothing_is_undone(
+    build: Callable[..., Scene],
+) -> None:
+    s = build()
+    s.hub.target_ci = ["pending", "failure"]
+    s.approve()
+    row = s.execution()
+    assert (row["status"], row["target_ci_state"], row["error_code"]) == (
+        "failed_after_merge",
+        "failure",
+        "ci_failed_after_merge",
+    )
+    assert s.status() == "failed_after_merge"
+    # No revert, no second merge, no push after it
+    assert len(s.hub.merge_calls) == 1
+    assert "execution.failed_after_merge" in actions(s.url)
+    assert s.executor.unfinished() == []
+
+
+def test_a_fix_whose_ci_is_red_is_not_merged(build: Callable[..., Scene]) -> None:
+    s = build()
+    s.hub.ci = ["failure"]
+    s.approve()
+    assert s.hub.merge_calls == [] and s.status() == "failed"
+
+
+def test_a_target_ci_that_never_ends_stays_merging_and_is_not_watched_again(
+    build: Callable[..., Scene],
+) -> None:
+    s = build()
+    s.executor.ci_timeout_seconds = 0
+    s.hub.target_ci = ["pending"]
+    s.approve()
+    row = s.execution()
+    # The fix PR's CI had a result at once, so only the second watch timed out
+    assert (row["status"], row["target_ci_state"]) == ("merging", "timeout")
+    assert s.executor.unfinished() == []
+
+
+def interrupt(s: Scene, where: str) -> None:
+    """Run until the process 'dies' at `where`."""
+    s.approve()
+    s.hub.die_in = where
+    with pytest.raises(Died):
+        s.executor(s.incident)
+    s.hub.die_in = None
+
+
+def test_a_restart_before_the_merge_merges_once(build: Callable[..., Scene]) -> None:
+    s = build(auto=False)
+    interrupt(s, "merge_pull")
+    assert (s.execution()["status"], s.execution()["merge_sha"]) == ("merging", None)
+    restart(s).resume(s.incident)
+    assert s.status() == "resolved" and s.execution()["merge_sha"] == "c" * 40
+    assert len(s.hub.merge_calls) == 2  # the one that died, and the real one
+
+
+def test_a_merge_that_happened_but_was_not_written_down_is_adopted(
+    build: Callable[..., Scene],
+) -> None:
+    s = build(auto=False)
+    interrupt(s, "after_merge")
+    assert s.hub.merged and s.execution()["merge_sha"] is None
+    restart(s).resume(s.incident)
+    # Not merged a second time: GitHub already says it is merged
+    assert len(s.hub.merge_calls) == 1
+    assert (s.status(), s.execution()["merge_sha"]) == ("resolved", "c" * 40)
+
+
+def test_a_restart_while_the_merged_branchs_ci_runs_only_watches(
+    build: Callable[..., Scene],
+) -> None:
+    s = build(auto=False)
+    interrupt(s, "target_ci")
+    assert (s.execution()["status"], s.execution()["target_ci_state"]) == (
+        "merging",
+        "pending",
+    )
+    s.hub.target_ci = ["pending", "success"]
+    with run_api(s, restart(s)):
+        wait_for(s, "resolved")
+    assert len(s.hub.merge_calls) == 1
+
+
+def test_resuming_after_the_pr_is_open_needs_no_fresh_approval(
+    build: Callable[..., Scene],
+) -> None:
+    s = build(auto=False)
+    interrupt(s, "ci_state")
+    with connect(s.url) as connection:
+        connection.execute(
+            "UPDATE approvals SET created_at = now() - interval '5 hours'"
+        )
+    restart(s).resume(s.incident)
+    assert s.status() == "resolved" and len(s.hub.merge_calls) == 1
+
+
+def test_an_old_approval_still_cannot_start_an_execution(
+    build: Callable[..., Scene],
+) -> None:
+    s = build(auto=False)
+    s.approve()
+    with connect(s.url) as connection:
+        connection.execute(
+            "UPDATE approvals SET created_at = now() - interval '5 hours'"
+        )
+    s.executor(s.incident)
+    assert (s.status(), s.execution()["error_code"]) == ("failed", "approval_expired")
+    assert s.hub.opened == [] and s.hub.merge_calls == []
+
+
+@pytest.mark.parametrize(
+    ("change", "code"),
+    [
+        (lambda h: setattr(h, "fix_head", "d" * 40), "merge_fix_changed"),
+        (lambda h: setattr(h, "pr_head", "e" * 40), "merge_pr_changed"),
+        (lambda h: setattr(h, "pr_state", "closed"), "merge_pr_not_open"),
+        (lambda h: setattr(h, "pr_repo", "someone/else"), "merge_pr_not_open"),
+        (lambda h: setattr(h, "broken_ref", "other-branch"), "merge_wrong_base"),
+        (lambda h: setattr(h, "default", "chaos/run-abc"), "merge_base_is_default"),
+        (lambda h: setattr(h, "broken_ref", "main"), "merge_wrong_base"),
+    ],
+)
+def test_the_merge_checks_before_it_merges(
+    build: Callable[..., Scene], change: Callable[[FakeHub], None], code: str
+) -> None:
+    s = build(auto=False)
+    interrupt(s, "merge_pull")
+    calls = len(s.hub.merge_calls)
+    change(s.hub)
+    restart(s).resume(s.incident)
+    assert (s.status(), s.execution()["error_code"]) == ("failed", code)
+    assert len(s.hub.merge_calls) == calls and not s.hub.merged
+
+
+def test_a_base_that_is_main_is_never_merged_into(build: Callable[..., Scene]) -> None:
+    s = build(auto=False)
+    interrupt(s, "merge_pull")
+    # The fix PR somehow targets main, and so does the broken PR's branch
+    s.hub.opened[0]["base"] = "main"
+    s.hub.broken_ref = "main"
+    restart(s).resume(s.incident)
+    assert (s.status(), s.execution()["error_code"]) == (
+        "failed",
+        "merge_base_is_default",
+    )
+    assert not s.hub.merged
+
+
+@pytest.mark.parametrize("status", [405, 409, 422])
+def test_a_merge_github_refuses_fails_with_its_status(
+    build: Callable[..., Scene], status: int
+) -> None:
+    s = build()
+    s.hub.merge_error = status
+    s.approve()
+    assert (s.status(), s.execution()["error_code"]) == (
+        "failed",
+        f"merge_refused_{status}",
+    )
+    assert not s.hub.merged
+
+
+def test_the_merge_is_audited_step_by_step(build: Callable[..., Scene]) -> None:
+    s = build()
+    s.approve()
+    rows_ = rows(
+        s.url,
+        "SELECT action, details FROM audit_log WHERE action IN"
+        " ('execution.merging', 'execution.merged', 'execution.resolved') ORDER BY id",
+    )
+    assert [r["action"] for r in rows_] == [
+        "execution.merging",
+        "execution.merged",
+        "execution.resolved",
+    ]
+    assert rows_[1]["details"]["merge_sha"] == "c" * 40
+
+
+def test_the_stream_sees_the_new_statuses(build: Callable[..., Scene]) -> None:
+    s = build()
+    s.approve()
+    state, entries = read_changes(s.url, s.incident, 0)
+    assert state and state["status"] == "resolved"
+    assert state["execution"]["merge_sha"] == "c" * 40
+    assert "execution.merged" in [e["action"] for e in entries]
