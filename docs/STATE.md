@@ -52,6 +52,8 @@
   - Also fixed: the runbook shows in the list, times in the browser's local time, the reason shown once
   - 52 frontend tests (server actions, role hiding, double click) and 450 Python tests. Checked by hand on the real API as a viewer only: no report form, no buttons. Not tried end to end as investigator or approver (that needs a real agent run on GitHub)
   - Still open for M4: GitHub login instead of pasted tokens
+- M4-3 Live updates (D37): `GET /incidents/{id}/events` (SSE), passed through the dashboard server, status badge, progress line (approved → executing → fix PR opened → CI running → verified/failed) and audit timeline update live, reconnect by themselves
+  - 74 frontend tests (progress steps, the proxy route, reconnecting with a fake EventSource) and 456 Python tests. The stream was checked by hand on the real API and database; the browser side through the dashboard was not run for real (Next allows one dev server per folder): please restart `make api`, open an incident and watch the audit timeline while another tab does something
 
 ## Next
 - M5 (trimmed, D34): merge after approval, re-run CI, mem0 writes on green, resume the CI watch after a restart

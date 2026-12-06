@@ -15,14 +15,16 @@ from fastapi import (
     BackgroundTasks,
     Depends,
     FastAPI,
+    Header,
     HTTPException,
     Query,
     Request,
     Response,
 )
+from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from backend import approvals, store
+from backend import approvals, events, store
 from backend.approvals import HeadCommit, Refusal, User
 from backend.db import connect, init_db
 from backend.executor import Executor, real_hub
@@ -61,6 +63,8 @@ def create_app(
     live_head: HeadCommit = run_head_commit,
     approval_ttl_minutes: int | None = None,
     execute: Callable[[UUID], None] | None = None,
+    events_poll_seconds: float = 1.0,
+    events_lifetime_seconds: float = 300.0,
 ) -> FastAPI:
     settings = load_settings()
     url = database_url or settings.get("DATABASE_URL") or DEFAULT_URL
@@ -242,6 +246,48 @@ def create_app(
             )
             rows = store.incident_audit(connection, incident_id)
         return [AuditEntryOut(**row) for row in rows]
+
+    # Server-Sent Events. Needs a token like everything else, so a browser must
+    # go through the dashboard's server, which holds the token (D33). Opening a
+    # stream is audited once; what it sends is read from the database only
+    @app.get("/incidents/{incident_id}/events")
+    def incident_events(
+        incident_id: UUID,
+        user: Annotated[User, reader],
+        after: Annotated[int | None, Query(ge=0)] = None,
+        last_event_id: Annotated[str | None, Header()] = None,
+    ) -> StreamingResponse:
+        with connect(url) as connection:
+            if store.get_incident(connection, incident_id) is None:
+                raise HTTPException(status_code=404, detail="incident not found")
+            store.audit(
+                connection, "incident.events_opened", incident_id, actor=user.name
+            )
+        # A reconnecting browser says where it stopped; a new one gets only what
+        # happens from now on (the page it already has holds the rest)
+        resume = (
+            int(last_event_id)
+            if last_event_id and last_event_id.isdigit()
+            else after
+            if after is not None
+            else None
+        )
+        start = events.latest_audit_id(url, incident_id) if resume is None else resume
+        stream = events.event_stream(
+            url,
+            incident_id,
+            start,
+            poll_seconds=events_poll_seconds,
+            lifetime_seconds=events_lifetime_seconds,
+        )
+        return StreamingResponse(
+            stream,
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache, no-transform",
+                "X-Accel-Buffering": "no",
+            },
+        )
 
     @app.post("/incidents/{incident_id}/approve")
     def approve_proposal(
