@@ -56,3 +56,29 @@ def test_bad_arguments_create_nobody(args: list[str], database_url: str) -> None
         main(["create-user", *args])
     assert stop.value.code == 2
     assert rows(database_url, "SELECT * FROM users") == []
+
+
+def test_a_rotated_token_replaces_the_old_one(
+    database_url: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    main(["create-user", "--name", "ada", "--role", "approver"])
+    old = capsys.readouterr().out.splitlines()[-1]
+    assert main(["rotate-token", "--name", "ada"]) == 0
+    new = capsys.readouterr().out.splitlines()[-1]
+    assert new.startswith("pm_") and new != old
+    client = TestClient(create_app(database_url, lambda pr: {}))
+    ask = lambda t: client.get("/incidents", headers={"Authorization": f"Bearer {t}"})
+    assert ask(old).status_code == 401 and ask(new).status_code == 200
+    # Same user, same role; neither token is stored or logged
+    [user] = rows(database_url, "SELECT name, role FROM users")
+    assert user == {"name": "ada", "role": "approver"}
+    dump = str(rows(database_url, "SELECT * FROM users, audit_log"))
+    assert old not in dump and new not in dump
+    assert "user.token_rotated" in dump
+
+
+def test_rotating_nobody_fails(
+    capsys: pytest.CaptureFixture[str], database_url: str
+) -> None:
+    assert main(["rotate-token", "--name", "ghost"]) == 1
+    assert "no user" in capsys.readouterr().err

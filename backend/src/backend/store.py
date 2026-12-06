@@ -40,9 +40,13 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def new_token() -> str:
+    return TOKEN_PREFIX + secrets.token_urlsafe(32)
+
+
 def create_user(connection: psycopg.Connection, name: str, role: str) -> str:
     """Add a user and return their token. This is the only time it exists in clear."""
-    token = TOKEN_PREFIX + secrets.token_urlsafe(32)
+    token = new_token()
     connection.execute(
         "INSERT INTO users (name, role, token_hash) VALUES (%s, %s, %s)",
         (name, role, hash_token(token)),
