@@ -42,6 +42,7 @@ def summary(state: State) -> str:
     proposal = state.get("proposal")
     lines = [
         f"PR #{state['pr']}: {state['outcome'].upper()}",
+        f"Commit: {state.get('head_sha') or 'unknown'}",
         f"Runbook: {matches[0].runbook_id if matches else 'none'}",
         f"Reason: {state['reason']}",
     ]
@@ -73,4 +74,6 @@ def main() -> None:
     # looking for a manifest a service does not have. Real failures show up in
     # the summary, and every call is in the audit log.
     logging.getLogger("mcp").setLevel(logging.CRITICAL)
+    # httpx logs the address of every request at INFO level
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     print(summary(diagnose(args.pr, deps)))

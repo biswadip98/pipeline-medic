@@ -3,6 +3,7 @@
 import base64
 import binascii
 import json
+import re
 import subprocess
 from typing import Any
 from urllib.parse import quote
@@ -31,6 +32,13 @@ class Tools:
         # A fork's code and logs are written by a stranger, in another repository
         require_repo((head.get("repo") or {}).get("full_name", ""))
         return head["sha"]
+
+    def get_pr_head_commit(self, pr_number: int) -> str:
+        """The newest commit of the PR, as a full 40-character SHA."""
+        sha = self._head_sha(pr_number)
+        if not re.fullmatch(r"[0-9a-f]{40}", sha):
+            raise ToolFailure(f"GitHub gave no commit for PR #{pr_number}")
+        return sha
 
     def get_failed_run_logs(self, pr_number: int) -> str:
         sha = self._head_sha(pr_number)

@@ -21,6 +21,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 # Loaded now, so that reading them is not seen as a tool opening a file
 LOGS = {p.stem: p.read_text(encoding="utf-8") for p in FIXTURES.glob("*.log")}
 SECRET = "ghp_" + "Zx9" * 14
+SHA = "0123456789abcdef" * 2 + "01234567"
 
 
 class FakeGitHub:
@@ -48,7 +49,7 @@ class FakeGitHub:
                 {"type": "file", "size": len(self.file), "content": content}
             )
         if path.startswith("pulls/"):
-            head = {"sha": "abc", "repo": {"full_name": self.head_repo}}
+            head = {"sha": SHA, "repo": {"full_name": self.head_repo}}
             return json.dumps({"head": head})
         if path.startswith("actions/runs?"):
             run = {"id": 5, "workflow_id": 1, "run_number": 1, "conclusion": "failure"}
@@ -97,6 +98,7 @@ def call(server: GuardedServer, tool: str, **arguments: object) -> tuple[bool, s
 CALLS = {
     "get_failed_run_logs": {"pr_number": 8},
     "get_pr_changed_files": {"pr_number": 8},
+    "get_pr_head_commit": {"pr_number": 8},
     "read_file": {"path": "app/main.py"},
 }
 PR_READ = {"path": "app/main.py", "pr_number": 8}
@@ -196,13 +198,30 @@ def test_read_file_can_read_the_pr_version(shoplite: Path) -> None:
     failed, text = call(make(shoplite, github), "read_file", **PR_READ)
     # 9999 is only in the PR; the local clone says 8001
     assert not failed and "PORT = 9999" in text
-    assert github.paths == ["pulls/8", "contents/app/main.py?ref=abc"]
+    assert github.paths == ["pulls/8", f"contents/app/main.py?ref={SHA}"]
+
+
+def test_the_head_commit_is_a_full_sha(shoplite: Path) -> None:
+    assert call(make(shoplite), "get_pr_head_commit", pr_number=8) == (False, SHA)
+
+
+@pytest.mark.parametrize("sha", ["abc", "../x", SHA.upper(), SHA + "0"])
+def test_a_odd_head_commit_is_refused(shoplite: Path, sha: str) -> None:
+    class Odd(FakeGitHub):
+        def get(self, repo: str, path: str, *, raw: bool = False) -> str:
+            if path.startswith("pulls/"):
+                head = {"sha": sha, "repo": {"full_name": SHOPLITE_REPO}}
+                return json.dumps({"head": head})
+            return super().get(repo, path, raw=raw)
+
+    failed, _ = call(make(shoplite, Odd()), "get_pr_head_commit", pr_number=8)
+    assert failed
 
 
 def test_pr_file_paths_cannot_change_the_url(shoplite: Path) -> None:
     github = FakeGitHub()
     call(make(shoplite, github), "read_file", path="a?ref=main#/{repo}", pr_number=8)
-    assert github.paths[1] == "contents/a%3Fref%3Dmain%23/%7Brepo%7D?ref=abc"
+    assert github.paths[1] == f"contents/a%3Fref%3Dmain%23/%7Brepo%7D?ref={SHA}"
 
 
 @pytest.mark.parametrize(

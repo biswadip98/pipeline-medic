@@ -20,6 +20,8 @@ from test_rag import WordEmbedder
 
 from agent import cli
 
+SHA = "0123456789abcdef" * 2 + "01234567"
+NEW_SHA = "f" * 40
 MAIN = "services/catalog/app/main.py"
 CODE = "import os\n\nfrom fastapi import FastAPI\n\napp = FastAPI()\n"
 FIX = f"""--- a/{MAIN}
@@ -38,6 +40,8 @@ class FakeGitHub:
         self.log = (FOLDER / f"{scenario}.log").read_text(encoding="utf-8")
         self.files = {MAIN: CODE} if files is None else files
         self.failed = True
+        self.pushes_after = 10**9  # PR lookups before a new commit arrives
+        self.lookups = 0
 
     def get(self, repo: str, path: str, *, raw: bool = False) -> str:
         assert repo == SHOPLITE_REPO
@@ -53,7 +57,9 @@ class FakeGitHub:
         if "/files?" in path:
             return json.dumps([{"status": "modified", "filename": MAIN}])
         if path.startswith("pulls/"):
-            head = {"sha": "abc", "repo": {"full_name": SHOPLITE_REPO}}
+            self.lookups += 1
+            sha = SHA if self.lookups <= self.pushes_after else NEW_SHA
+            head = {"sha": sha, "repo": {"full_name": SHOPLITE_REPO}}
             return json.dumps({"head": head})
         conclusion = "failure" if self.failed else "success"
         if path.startswith("actions/runs?"):
@@ -157,6 +163,7 @@ def test_a_good_fix_is_proposed(run, tmp_path: Path) -> None:
     assert {json.loads(line)["tool"] for line in audit} == {
         "get_failed_run_logs",
         "get_pr_changed_files",
+        "get_pr_head_commit",
         "read_file",
     }
 
@@ -211,6 +218,21 @@ def test_the_guardrail_rejects(run, changes: dict, why: str) -> None:
     assert saved(state)["guardrail_failures"]
 
 
+def test_the_head_commit_is_saved_in_every_result(run) -> None:
+    for scenario in ("py-lint", "flaky-test", "workflow-bad-action"):
+        assert saved(run(scenario))["head_sha"] == SHA
+    assert saved(run(model=Scripted()))["head_sha"] == SHA
+
+
+def test_a_push_during_the_run_rejects_the_fix(run) -> None:
+    github = FakeGitHub("py-lint")
+    # Lookups: commit, logs, files, one file read, then the fix is checked
+    github.pushes_after = 5
+    state = run(model=Scripted(), github=github)
+    assert state["outcome"] == "rejected" and "new commit" in state["reason"]
+    assert saved(state)["head_sha"] == SHA
+
+
 def test_the_diff_is_checked_against_the_pr_not_the_local_clone(run) -> None:
     changed = FakeGitHub("py-lint", {MAIN: "print('the PR moved on')\n"})
     state = run(model=Scripted(), github=changed)
@@ -245,7 +267,8 @@ def test_secrets_and_terminal_codes_from_the_model_are_removed(run) -> None:
     assert secret not in state["saved"].read_text()
     text = cli.summary(state)
     assert secret not in text and "\x1b" not in text
-    assert "PROPOSED" in text and "Nothing was changed" in text
+    assert "PROPOSED" in text and f"Commit: {SHA}" in text
+    assert "Nothing was changed" in text
 
 
 def test_the_command_line(run, monkeypatch, capsys) -> None:

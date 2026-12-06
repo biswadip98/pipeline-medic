@@ -6,6 +6,7 @@ Read-only tools for the agent. Start it with `uv run python -m mcp_server`
 | Tool | Returns |
 |---|---|
 | `get_failed_run_logs(pr_number)` | the failing step of each failed CI job, with 50 lines before it |
+| `get_pr_head_commit(pr_number)` | the PR's newest commit, as a 40-character SHA |
 | `get_pr_changed_files(pr_number)` | the files the PR changes |
 | `read_file(path, pr_number)` | with `pr_number`: the file as it is in that PR, from GitHub. Without: a committed file from your local `shoplite` clone, as checked out |
 

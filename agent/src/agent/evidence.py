@@ -31,6 +31,10 @@ def call_tool(server: GuardedServer, name: str, **arguments: object) -> str:
     return text
 
 
+def head_commit(server: GuardedServer, pr_number: int) -> str:
+    return call_tool(server, "get_pr_head_commit", pr_number=pr_number).strip()
+
+
 @dataclass(frozen=True)
 class Evidence:
     logs: str
