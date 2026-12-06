@@ -1,4 +1,5 @@
 import {
+  LiveAlert,
   LiveAuditTimeline,
   LiveConnection,
   LiveIncident,
@@ -61,6 +62,7 @@ export default async function IncidentPage({
           <LiveConnection />
         </div>
         <LiveProgress />
+        <LiveAlert />
         {showReason ? (
           <p className="break-words text-sm text-muted-foreground">{incident.reason}</p>
         ) : null}

@@ -176,3 +176,70 @@ def test_ci_state(
         return httpx.Response(200, json={"workflow_runs": found})
 
     assert make_app(keys[0], handler).ci_state("a" * 40) == expected
+
+
+def routed(routes: dict[tuple[str, str], httpx.Response], seen: list[httpx.Request]):  # type: ignore[no-untyped-def]
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/access_tokens"):
+            return token_reply()
+        seen.append(request)
+        return routes[(request.method, request.url.path)]
+
+    return handler
+
+
+def test_a_pull_request_says_where_it_goes_and_whether_it_is_merged(
+    keys: tuple[Path, Any],
+) -> None:
+    seen: list[httpx.Request] = []
+    pull = {
+        "state": "closed",
+        "head": {"ref": "fix/x", "sha": "a" * 40, "repo": {"full_name": FULL_NAME}},
+        "base": {"ref": "chaos/run-abc"},
+        "merged": True,
+        "merge_commit_sha": "b" * 40,
+    }
+    routes = {("GET", f"/repos/{FULL_NAME}/pulls/5"): httpx.Response(200, json=pull)}
+    got = make_app(keys[0], routed(routes, seen)).pull_request(5)
+    assert (got["base_ref"], got["merged"], got["merge_commit_sha"]) == (
+        "chaos/run-abc",
+        True,
+        "b" * 40,
+    )
+
+
+def test_the_default_branch_is_asked_from_github(keys: tuple[Path, Any]) -> None:
+    routes = {
+        ("GET", f"/repos/{FULL_NAME}"): httpx.Response(
+            200, json={"default_branch": "trunk"}
+        )
+    }
+    assert make_app(keys[0], routed(routes, [])).default_branch() == "trunk"
+
+
+def test_a_merge_names_the_commit_it_expects_and_squashes(
+    keys: tuple[Path, Any],
+) -> None:
+    seen: list[httpx.Request] = []
+    routes = {
+        ("PUT", f"/repos/{FULL_NAME}/pulls/7/merge"): httpx.Response(
+            200, json={"merged": True, "sha": "d" * 40}
+        )
+    }
+    assert make_app(keys[0], routed(routes, seen)).merge_pull(7, "a" * 40) == "d" * 40
+    sent = json.loads(seen[0].content)
+    # GitHub itself refuses (409) if the head is no longer this commit
+    assert sent["sha"] == "a" * 40 and sent["merge_method"] == "squash"
+
+
+def test_a_merge_that_github_refuses_or_does_not_confirm_is_an_error(
+    keys: tuple[Path, Any],
+) -> None:
+    path = f"/repos/{FULL_NAME}/pulls/7/merge"
+    refused = {("PUT", path): httpx.Response(409, json={"message": "head changed"})}
+    with pytest.raises(GitHubError) as caught:
+        make_app(keys[0], routed(refused, [])).merge_pull(7, "a" * 40)
+    assert caught.value.status == 409
+    unsure = {("PUT", path): httpx.Response(200, json={"merged": False})}
+    with pytest.raises(GitHubError):
+        make_app(keys[0], routed(unsure, [])).merge_pull(7, "a" * 40)

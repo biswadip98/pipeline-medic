@@ -66,6 +66,8 @@ export interface Execution {
   fix_sha: string | null;
   ci_state: string | null;
   error_code: string | null;
+  merge_sha: string | null;
+  target_ci_state: string | null;
   created_at: string;
   updated_at: string;
 }

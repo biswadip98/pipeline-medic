@@ -179,7 +179,33 @@ class GitHubApp:
             "head_ref": head["ref"],
             "head_sha": head["sha"],
             "head_repo": (head.get("repo") or {}).get("full_name"),
+            "base_ref": data["base"]["ref"],
+            "merged": bool(data.get("merged")),
+            "merge_commit_sha": data.get("merge_commit_sha"),
         }
+
+    def default_branch(self) -> str:
+        return str(self.call("GET", "")["default_branch"])
+
+    def merge_pull(self, number: int, expected_head_sha: str) -> str:
+        """Squash-merge a PR, only if its head is still `expected_head_sha`.
+
+        GitHub itself enforces the `sha` (409 if the head moved), so a commit
+        pushed between our check and this call cannot slip in. Returns the
+        commit the base branch now points to.
+        """
+        data = self.call(
+            "PUT",
+            f"/pulls/{number}/merge",
+            json={
+                "merge_method": "squash",
+                "sha": expected_head_sha,
+                "commit_title": f"PipelineMedic: merge approved fix (#{number})",
+            },
+        )
+        if not data or data.get("merged") is not True or not data.get("sha"):
+            raise GitHubError("merge was not done")
+        return str(data["sha"])
 
     def find_open_pull(self, branch: str) -> dict[str, Any] | None:
         found = self.call(

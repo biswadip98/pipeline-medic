@@ -1,5 +1,7 @@
 """The executor: after an approval, the application (never the model) applies the
-approved diff, pushes a `fix/*` branch, opens a PR and watches its CI (D32).
+approved diff, pushes a `fix/*` branch, opens a PR and watches its CI (D32). When
+that CI is green it merges the fix PR into the broken PR's branch and watches the
+result (D40).
 
 It trusts nothing it is handed. Before it touches anything it checks again that
 the approval is by an approver, for this exact diff, for this commit, and still
@@ -67,6 +69,8 @@ class Hub(Protocol):
         self, head: str, base: str, title: str, body: str
     ) -> dict[str, Any]: ...
     def ci_state(self, sha: str) -> str: ...
+    def default_branch(self) -> str: ...
+    def merge_pull(self, number: int, expected_head_sha: str) -> str: ...
 
 
 # Directory and manifest name in; the lockfile next to it is rewritten
@@ -225,6 +229,8 @@ def unfinished_ids(connection: psycopg.Connection) -> list[UUID]:
     found = connection.execute(
         "SELECT incident_id FROM executions WHERE status = 'executing'"
         " OR (status = 'fix_pr_opened' AND ci_state = 'pending')"
+        " OR status = 'verified'"
+        " OR (status = 'merging' AND (merge_sha IS NULL OR target_ci_state = 'pending'))"
         " ORDER BY created_at, id"
     ).fetchall()
     return [row["incident_id"] for row in found]
@@ -327,8 +333,7 @@ class Executor:
         with connect(self.url) as connection:
             # Looked at again under the lock: the owner may have finished meanwhile
             row = connection.execute(
-                "SELECT id, status, fix_sha, ci_state FROM executions"
-                " WHERE incident_id = %s",
+                "SELECT id, status FROM executions WHERE incident_id = %s",
                 (incident_id,),
             ).fetchone()
             if row is None or incident_id not in unfinished_ids(connection):
@@ -340,27 +345,25 @@ class Executor:
                 actor=ACTOR,
                 status=row["status"],
             )
-        execution_id = row["id"]
-        if row["status"] == "fix_pr_opened":
-            # The PR exists: only the CI result is missing
-            try:
-                hub = self._hub()
-            except Exception:  # noqa: BLE001 - GitHub not set up now; try next time
-                return
-            self._guarded(
-                execution_id,
-                incident_id,
-                lambda: self._watch(hub, execution_id, incident_id, row["fix_sha"]),
-            )
-            return
-        with connect(self.url) as connection:
             approved = load_approved(connection, incident_id, self.ttl)
+        execution_id = row["id"]
         if approved is None:
             self._fail(execution_id, incident_id, "not_approved")
             return
-        # The same steps as a first run: an opened PR is adopted, a pushed branch is the same commit
+        if row["status"] == "executing":
+            # Starting is what the approval's time limit is for (D40): the same steps as
+            # a first run. An opened PR is adopted, a pushed branch is the same commit
+            self._guarded(
+                execution_id, incident_id, lambda: self._run(execution_id, approved)
+            )
+            return
+        # The PR exists: what is left (watch CI, merge, watch again) needs no new approval
+        try:
+            hub = self._hub()
+        except Exception:  # noqa: BLE001 - GitHub not set up now; try next time
+            return
         self._guarded(
-            execution_id, incident_id, lambda: self._run(execution_id, approved)
+            execution_id, incident_id, lambda: self._finish(hub, execution_id, approved)
         )
 
     # -- the claim: at most one execution per incident --------------------------
@@ -471,8 +474,6 @@ class Executor:
             raise Stop("bad_branch")
         if approved.problems:
             raise Stop("approval_invalid:" + ",".join(approved.problems))
-        if approved.expired:
-            raise Stop("approval_expired")
         hub = self._hub()
         live = hub.pull_request(approved.pr_number)
         self._check_pull(live, approved)
@@ -482,10 +483,13 @@ class Executor:
             fix_sha = hub.pull_request(existing["number"])["head_sha"]
             self._opened(execution_id, incident, existing, fix_sha)
         else:
+            # The time limit is for starting: nothing is pushed on an old approval (D40)
+            if approved.expired:
+                raise Stop("approval_expired")
             fix_sha = self._build_and_push(hub, approved, branch)
             pull = hub.open_pull(branch, live["head_ref"], *self._text(approved))
             self._opened(execution_id, incident, pull, fix_sha)
-        self._watch(hub, execution_id, incident, fix_sha)
+        self._finish(hub, execution_id, approved)
 
     @staticmethod
     def _check_pull(live: dict[str, Any], approved: Approved) -> None:
@@ -507,7 +511,8 @@ class Executor:
             f"- Approved by: {approved.approver}\n"
             f"- Approved diff sha256: `{approved.diff_hash}`\n\n"
             "Opened by the PipelineMedic application after a human approved this "
-            "exact diff. It is not merged automatically."
+            "exact diff. If its CI is green the application merges it into the "
+            "broken PR's branch, never into the default branch."
         )
         return title, body
 
@@ -627,44 +632,70 @@ class Executor:
             ci_state="pending",
         )
 
-    def _watch(
-        self, hub: Hub, execution_id: UUID, incident: UUID, fix_sha: str
-    ) -> None:
-        """Ask for the CI result until it is final or time runs out."""
+    def _row(self, execution_id: UUID) -> dict[str, Any]:
+        with connect(self.url) as connection:
+            row = connection.execute(
+                "SELECT status, pr_number, fix_sha, ci_state, merge_sha, target_ci_state"
+                " FROM executions WHERE id = %s",
+                (execution_id,),
+            ).fetchone()
+        assert row is not None
+        return row
+
+    def _finish(self, hub: Hub, execution_id: UUID, approved: Approved) -> None:
+        """From wherever the run is: watch the fix PR's CI, merge it, watch the result."""
+        incident = approved.incident_id
+        row = self._row(execution_id)
+        if row["status"] == "fix_pr_opened":
+            if row["ci_state"] != "pending":
+                return
+            self._watch(hub, execution_id, incident, row["fix_sha"])
+            row = self._row(execution_id)
+        if row["status"] in ("verified", "merging"):
+            self._merge(hub, execution_id, approved, row)
+
+    def _poll(self, hub: Hub, sha: str) -> str:
+        """Ask for the CI result until it is final: success, failure, timeout or unavailable."""
         deadline = time.monotonic() + self.ci_timeout_seconds
         errors = 0
         while True:
             try:
-                state = hub.ci_state(fix_sha)
+                state = hub.ci_state(sha)
                 errors = 0
             except GitHubError:
                 state, errors = "pending", errors + 1
                 if errors >= MAX_CI_ERRORS:
-                    self._ci_unresolved(execution_id, incident, "unavailable")
-                    return
-            if state == "success":
-                self._update(
-                    execution_id,
-                    incident,
-                    "verified",
-                    "execution.verified",
-                    ci_state="success",
-                )
-                return
-            if state == "failure":
-                self._update(
-                    execution_id,
-                    incident,
-                    "failed",
-                    "execution.failed",
-                    ci_state="failure",
-                    error_code="ci_failed",
-                )
-                return
+                    return "unavailable"
+            if state in ("success", "failure"):
+                return state
             if time.monotonic() >= deadline:
-                self._ci_unresolved(execution_id, incident, "timeout")
-                return
+                return "timeout"
             self.sleep(self.poll_seconds)
+
+    def _watch(
+        self, hub: Hub, execution_id: UUID, incident: UUID, fix_sha: str
+    ) -> None:
+        """The fix PR's CI."""
+        outcome = self._poll(hub, fix_sha)
+        if outcome == "success":
+            self._update(
+                execution_id,
+                incident,
+                "verified",
+                "execution.verified",
+                ci_state="success",
+            )
+        elif outcome == "failure":
+            self._update(
+                execution_id,
+                incident,
+                "failed",
+                "execution.failed",
+                ci_state="failure",
+                error_code="ci_failed",
+            )
+        else:
+            self._ci_unresolved(execution_id, incident, outcome)
 
     def _ci_unresolved(self, execution_id: UUID, incident: UUID, state: str) -> None:
         # The PR is open and may still go green: not "failed", not "verified"
@@ -675,6 +706,108 @@ class Executor:
             "execution.ci_unresolved",
             ci_state=state,
         )
+
+    # -- the merge (D40) -----------------------------------------------------------
+
+    def _merge(
+        self, hub: Hub, execution_id: UUID, approved: Approved, row: dict[str, Any]
+    ) -> None:
+        """Merge the green fix PR into the broken PR's branch, then watch that branch's CI."""
+        incident = approved.incident_id
+        if row["status"] != "merging":
+            self._update(execution_id, incident, "merging", "execution.merging")
+        merge_sha = row["merge_sha"]
+        if merge_sha is None:
+            merge_sha = self._do_merge(hub, approved, row["pr_number"], row["fix_sha"])
+            self._update(
+                execution_id,
+                incident,
+                "merging",
+                "execution.merged",
+                merge_sha=merge_sha,
+                target_ci_state="pending",
+            )
+        elif row["target_ci_state"] != "pending":
+            return
+        outcome = self._poll(hub, merge_sha)
+        if outcome == "success":
+            self._update(
+                execution_id,
+                incident,
+                "resolved",
+                "execution.resolved",
+                target_ci_state="success",
+            )
+        elif outcome == "failure":
+            # Never reverted by the app: a person decides what to do with the branch
+            self._update(
+                execution_id,
+                incident,
+                "failed_after_merge",
+                "execution.failed_after_merge",
+                target_ci_state="failure",
+                error_code="ci_failed_after_merge",
+            )
+        else:
+            self._update(
+                execution_id,
+                incident,
+                "merging",
+                "execution.target_ci_unresolved",
+                target_ci_state=outcome,
+            )
+
+    def _do_merge(
+        self, hub: Hub, approved: Approved, fix_number: int, fix_sha: str
+    ) -> str:
+        """The checks, then the merge. Returns the broken PR's new head commit."""
+        if approved.problems:
+            raise Stop("approval_invalid:" + ",".join(approved.problems))
+        fix = hub.pull_request(fix_number)
+        if fix.get("merged"):
+            # An earlier run merged and stopped before writing it down
+            return self._merged_sha(fix)
+        broken = hub.pull_request(approved.pr_number)
+        self._check_merge(hub, fix, broken, approved, fix_sha)
+        try:
+            return hub.merge_pull(fix_number, fix_sha)
+        except GitHubError as error:
+            # An answer that never arrived may still have been a merge
+            again = hub.pull_request(fix_number)
+            if again.get("merged"):
+                return self._merged_sha(again)
+            raise Stop(f"merge_refused_{error.status or 0}") from None
+
+    @staticmethod
+    def _merged_sha(fix: dict[str, Any]) -> str:
+        sha = fix.get("merge_commit_sha")
+        if not isinstance(sha, str) or not SHA.match(sha):
+            raise Stop("merge_sha_unknown")
+        return sha
+
+    @staticmethod
+    def _check_merge(
+        hub: Hub,
+        fix: dict[str, Any],
+        broken: dict[str, Any],
+        approved: Approved,
+        fix_sha: str,
+    ) -> None:
+        """Merge only the commit we pushed, into only the branch we were approved for."""
+        if fix["head_repo"] != FULL_NAME or fix["state"] != "open":
+            raise Stop("merge_fix_pr_not_open")
+        if not hmac.compare_digest(fix["head_sha"], fix_sha):
+            raise Stop("merge_fix_changed")
+        if broken["state"] != "open" or broken["head_repo"] != FULL_NAME:
+            raise Stop("merge_pr_not_open")
+        if not hmac.compare_digest(broken["head_sha"], approved.head_sha):
+            raise Stop("merge_pr_changed")
+        base = fix["base_ref"]
+        if base != broken["head_ref"]:
+            raise Stop("merge_wrong_base")
+        # Never into the default branch: changes reach it only by a person merging the PR
+        if base in ("main", "master") or base == hub.default_branch():
+            raise Stop("merge_base_is_default")
 
 
 def real_hub() -> Hub:

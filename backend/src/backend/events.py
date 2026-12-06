@@ -28,6 +28,8 @@ EXECUTION_FIELDS = (
     "fix_sha",
     "ci_state",
     "error_code",
+    "merge_sha",
+    "target_ci_state",
 )
 
 

@@ -167,6 +167,40 @@ export function LiveProgress() {
   return steps ? <ProgressLine steps={steps} /> : null;
 }
 
+// The one outcome a person must act on: the fix is merged and CI is red. The app
+// never reverts (D40), so this says so plainly and points at the PR
+export function LiveAlert() {
+  const { status, execution } = useLive();
+  if (status !== "failed_after_merge") return null;
+  return (
+    <div
+      role="alert"
+      className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-800 dark:text-red-200"
+    >
+      <p className="font-medium">Failed after merge: needs a person.</p>
+      <p>
+        The approved fix was merged into{" "}
+        <span className="font-mono" translate="no">
+          the PR&apos;s branch
+        </span>
+        , but CI on it is red
+        {execution?.merge_sha ? (
+          <>
+            {" "}
+            (commit{" "}
+            <span className="font-mono" translate="no">
+              {execution.merge_sha.slice(0, 7)}
+            </span>
+            )
+          </>
+        ) : null}
+        . Nothing was undone: PipelineMedic does not revert. Look at the PR on GitHub and
+        decide whether to fix forward or revert.
+      </p>
+    </div>
+  );
+}
+
 export function LiveAuditTimeline() {
   return <AuditTimeline entries={useLive().audit} />;
 }
