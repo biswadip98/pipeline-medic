@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import json
 import os
 import subprocess
@@ -32,6 +33,7 @@ class FakeGitHub:
         self.head_repo = head_repo
         self.filename = filename
         self.paths: list[str] = []
+        self.file = f'API_TOKEN = "{SECRET}"\nPORT = 9999\n'
 
     def get(self, repo: str, path: str, *, raw: bool = False) -> str:
         assert repo == SHOPLITE_REPO
@@ -40,6 +42,11 @@ class FakeGitHub:
             return self.log
         if "/files?" in path:
             return json.dumps([{"status": "modified", "filename": self.filename}])
+        if path.startswith("contents/"):
+            content = base64.b64encode(self.file.encode()).decode()
+            return json.dumps(
+                {"type": "file", "size": len(self.file), "content": content}
+            )
         if path.startswith("pulls/"):
             head = {"sha": "abc", "repo": {"full_name": self.head_repo}}
             return json.dumps({"head": head})
@@ -92,6 +99,7 @@ CALLS = {
     "get_pr_changed_files": {"pr_number": 8},
     "read_file": {"path": "app/main.py"},
 }
+PR_READ = {"path": "app/main.py", "pr_number": 8}
 
 
 def test_there_are_exactly_these_read_only_tools(shoplite: Path) -> None:
@@ -183,18 +191,73 @@ def test_read_file_refuses_everything_else(shoplite: Path, path: str) -> None:
     assert str(shoplite.parent) not in text.replace(path, "")
 
 
+def test_read_file_can_read_the_pr_version(shoplite: Path) -> None:
+    github = FakeGitHub()
+    failed, text = call(make(shoplite, github), "read_file", **PR_READ)
+    # 9999 is only in the PR; the local clone says 8001
+    assert not failed and "PORT = 9999" in text
+    assert github.paths == ["pulls/8", "contents/app/main.py?ref=abc"]
+
+
+def test_pr_file_paths_cannot_change_the_url(shoplite: Path) -> None:
+    github = FakeGitHub()
+    call(make(shoplite, github), "read_file", path="a?ref=main#/{repo}", pr_number=8)
+    assert github.paths[1] == "contents/a%3Fref%3Dmain%23/%7Brepo%7D?ref=abc"
+
+
+@pytest.mark.parametrize(
+    "path", ["../x", "a/../../x", "/etc/hosts", ".git/config", "a//b", "./a", ""]
+)
+def test_bad_pr_file_paths_never_reach_github(shoplite: Path, path: str) -> None:
+    github = FakeGitHub()
+    failed, _ = call(make(shoplite, github), "read_file", path=path, pr_number=8)
+    assert failed and github.paths == []
+
+
+def test_pr_files_from_forks_are_refused(shoplite: Path) -> None:
+    github = FakeGitHub(head_repo="stranger/shoplite")
+    failed, text = call(make(shoplite, github), "read_file", **PR_READ)
+    assert failed and "allowlist" in text and github.paths == ["pulls/8"]
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        [{"type": "file"}],
+        {"type": "symlink"},
+        {"type": "file", "size": 10**7, "content": ""},
+        {"type": "file", "size": 2, "content": "//4="},
+    ],
+)
+def test_only_small_text_files_are_read_from_a_pr(
+    shoplite: Path, entry: object
+) -> None:
+    class Odd(FakeGitHub):
+        def get(self, repo: str, path: str, *, raw: bool = False) -> str:
+            if path.startswith("contents/"):
+                return json.dumps(entry)
+            return super().get(repo, path, raw=raw)
+
+    failed, _ = call(make(shoplite, Odd()), "read_file", **PR_READ)
+    assert failed
+
+
 @pytest.mark.parametrize(
     ("tool", "github"),
     [
         ("read_file", FakeGitHub()),
         ("get_failed_run_logs", FakeGitHub(f"##[error]bad token {SECRET}")),
         ("get_pr_changed_files", FakeGitHub(filename=f"{SECRET}.txt")),
+        ("read_pr_file", FakeGitHub()),
     ],
 )
 def test_every_tool_redacts_its_output(
     shoplite: Path, tool: str, github: FakeGitHub
 ) -> None:
-    failed, text = call(make(shoplite, github), tool, **CALLS[tool])
+    name, arguments = (
+        ("read_file", PR_READ) if tool == "read_pr_file" else (tool, CALLS[tool])
+    )
+    failed, text = call(make(shoplite, github), name, **arguments)
     assert not failed
     assert SECRET not in text and "[REDACTED]" in text
 

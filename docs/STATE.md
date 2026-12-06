@@ -3,7 +3,7 @@
 **Current milestone:** M2 Agent core (CLI): model provider switch, read-only MCP tools + secret redaction, RAG, LangGraph flow
 
 ## First steps
-- M2-5 LangGraph flow: gather evidence, match a runbook, propose or escalate
+- All M2 tasks are done. Next: close M2 (`milestone-report`), then start M3
 
 ## Done
 - M0 Setup + memory system
@@ -23,7 +23,10 @@
   - Not yet tried against the real OpenRouter
 - M2-3 Read-only MCP tools (`mcp_server/`): failed run logs, changed files, read file; secret redaction and audit log (D22)
 - M2-4 Runbook search (`agent/src/agent/rag/`): pgvector, local embeddings, `NO_MATCH` (D23)
-  - Tested on the 10 saved logs only; `make retrieval` is not run in CI
+  - Tested on the 10 saved logs only
+- M2-5 LangGraph flow and CLI `uv run medic diagnose --pr <number>` (D24); `read_file` can read a PR's version; CI runs `make retrieval`
+  - Run on the 10 chaos PRs with the mock provider only; no real model has proposed a fix yet
+  - A saved proposal does not record the PR's commit: M3 needs it before approval
 
 ## Next
 - M3 Vertical slice: ONE failure fixed end to end through the API
