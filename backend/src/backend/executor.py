@@ -87,24 +87,36 @@ class Stop(Exception):
         self.code = code
 
 
-def run_lock(directory: Path, manifest: str) -> None:
-    """Make the lockfile with uv or npm, with no credentials in the environment."""
-    env = {
+def tool_environment(config_dir: Path) -> dict[str, str]:
+    """An environment for uv and npm with no credentials in it.
+
+    npm refuses to start if its user and global config are the same file, so each
+    gets its own empty file (pointing both at /dev/null stopped every npm run).
+    """
+    user, system = config_dir / "user.npmrc", config_dir / "global.npmrc"
+    user.touch()
+    system.touch()
+    return {
         "PATH": os.environ.get("PATH", ""),
         "HOME": os.environ.get("HOME", ""),
         # The user's npm login must not reach a registry the repo names
-        "NPM_CONFIG_USERCONFIG": os.devnull,
-        "NPM_CONFIG_GLOBALCONFIG": os.devnull,
+        "NPM_CONFIG_USERCONFIG": str(user),
+        "NPM_CONFIG_GLOBALCONFIG": str(system),
     }
+
+
+def run_lock(directory: Path, manifest: str) -> None:
+    """Make the lockfile with uv or npm, with no credentials in the environment."""
     try:
-        done = subprocess.run(
-            LOCK_COMMANDS[manifest],
-            cwd=directory,
-            env=env,
-            capture_output=True,
-            timeout=COMMAND_TIMEOUT,
-            check=False,
-        )
+        with tempfile.TemporaryDirectory() as config:
+            done = subprocess.run(
+                LOCK_COMMANDS[manifest],
+                cwd=directory,
+                env=tool_environment(Path(config)),
+                capture_output=True,
+                timeout=COMMAND_TIMEOUT,
+                check=False,
+            )
     except (OSError, subprocess.TimeoutExpired):
         raise Stop("lock_failed") from None
     if done.returncode != 0:

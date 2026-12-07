@@ -8,3 +8,5 @@ frontend/src/test/
 frontend/node_modules/
 frontend/.next/
 .venv/
+# Saved copies of shoplite at the failing commit: data for the evals, not our code
+evals/cases/

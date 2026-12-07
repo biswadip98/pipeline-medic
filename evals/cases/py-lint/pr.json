@@ -1,0 +1,12 @@
+{
+  "pr": 8,
+  "head_sha": "dddd23e730b7515bb728669f0de58098ee752005",
+  "job": "catalog-ci",
+  "failed_step": "Lint with ruff",
+  "changed_files": [
+    {
+      "status": "modified",
+      "filename": "services/catalog/app/main.py"
+    }
+  ]
+}

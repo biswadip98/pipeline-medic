@@ -82,6 +82,10 @@
 - M6-3 Security scanners in CI (D46): gitleaks (history), pip-audit, npm audit, semgrep, trivy (repo and compose images), actions pinned to SHAs, Dependabot, SARIF to code scanning. No findings in our code; the database image moved to `0.8.7-pg17` (digest-pinned) and 33 upstream-only findings are accepted until 2027-03-07 in `.trivyignore.yaml`
   - The flaky `test_events.py` test was a real torn-read bug, fixed (D47): reads of an incident now use one snapshot
 
+- M6-4 Evals (D48, D49, `evals/`): 10 chaos cases with saved logs, code snapshots and an answer key the agent cannot read; `make eval` (offline replay, in CI, fails below `evals/baseline.json`) and `make eval-live` (real Groq calls, manual only, re-records); scorecards in `evals/results/`
+  - Scores (offline, `qwen/qwen3.8-27b`): runbook top-1 10/10, escalation 10/10, guardrail 7/7, fix correctness 6/7 (`py-lint` leaves a blank line, so `ruff format --check` fails). See `evals/results/`
+  - Found and fixed a real bug on the way: the executor's npm lockfile step always failed (D49)
+
 ## Next
 - M7 Observability (Phoenix traces, token/cost panel)
 - M8 Terraform + AWS AgentCore demo, then destroy

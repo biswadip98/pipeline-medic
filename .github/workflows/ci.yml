@@ -43,3 +43,8 @@ jobs:
       # Real Postgres and embedding model. The model is downloaded on each run
       - name: Test runbook search
         run: make retrieval
+      # Replays the model's recorded answers (no model call, no cost), then really
+      # runs each fix's lint and tests. Fails if a score is below evals/baseline.json.
+      # The embedding model is already downloaded by the step above
+      - name: Evals
+        run: make eval

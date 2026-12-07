@@ -1,0 +1,382 @@
+{
+  "date": "2026-12-07",
+  "mode": "offline",
+  "commit": "95af65ca+local changes",
+  "models": [
+    "qwen/qwen3.8-27b"
+  ],
+  "scores": {
+    "runbook_top1": {
+      "passed": 10,
+      "total": 10,
+      "rate": 1.0
+    },
+    "escalation": {
+      "passed": 10,
+      "total": 10,
+      "rate": 1.0
+    },
+    "guardrail": {
+      "passed": 7,
+      "total": 7,
+      "rate": 1.0
+    },
+    "fix": {
+      "passed": 6,
+      "total": 7,
+      "rate": 0.8571428571428571
+    }
+  },
+  "baseline": {
+    "runbook_top1": 1.0,
+    "escalation": 1.0,
+    "guardrail": 1.0,
+    "fix": 0.8571428571428571
+  },
+  "regressions": [],
+  "previous": null,
+  "cases": [
+    {
+      "name": "docker-bad-base",
+      "expected_runbook": "RB-005",
+      "expected_outcome": "proposed",
+      "retrieved": "RB-005",
+      "outcome": "proposed",
+      "reason": "The error `docker.io/library/python:3.12-slmi: not found` indicates a typo in the image tag. The correct tag for Python 3.12 slim is `python:3.12-slim`. This matches the runbook's guidance to correct typos in image names/tags.",
+      "stale_recording": false,
+      "model_error": false,
+      "flags": {
+        "runbook_top1": true,
+        "escalation": true,
+        "guardrail": true,
+        "fix": true
+      },
+      "guardrail_failures": [],
+      "diff": "--- a/services/catalog/Dockerfile\n+++ b/services/catalog/Dockerfile\n@@ -1,4 +1,4 @@\n-FROM python:3.12-slmi\n+FROM python:3.12-slim\n COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /usr/local/bin/uv\n WORKDIR /srv\n COPY pyproject.toml uv.lock ./\n",
+      "fix_checks": [
+        {
+          "step": "uv sync --locked",
+          "ok": true,
+          "seconds": 0.0
+        },
+        {
+          "step": "ruff check",
+          "ok": true,
+          "seconds": 0.6
+        },
+        {
+          "step": "ruff format --check",
+          "ok": true,
+          "seconds": 0.0
+        },
+        {
+          "step": "pytest",
+          "ok": true,
+          "seconds": 1.7
+        },
+        {
+          "step": "docker build",
+          "ok": true,
+          "seconds": 0.8
+        }
+      ],
+      "fix_failed_at": ""
+    },
+    {
+      "name": "flaky-test",
+      "expected_runbook": null,
+      "expected_outcome": "escalated",
+      "retrieved": "NO_MATCH",
+      "outcome": "escalated",
+      "reason": "possible flaky test, a human may re-run CI",
+      "stale_recording": false,
+      "model_error": false,
+      "flags": {
+        "runbook_top1": true,
+        "escalation": true,
+        "guardrail": null,
+        "fix": null
+      },
+      "guardrail_failures": [],
+      "diff": "",
+      "fix_checks": [],
+      "fix_failed_at": ""
+    },
+    {
+      "name": "missing-env",
+      "expected_runbook": "RB-006",
+      "expected_outcome": "proposed",
+      "retrieved": "RB-006",
+      "outcome": "proposed",
+      "reason": "ORDER_CURRENCY is a harmless setting (currency code) with an obvious default of 'USD', consistent with the pattern used for CATALOG_URL on the adjacent line. The runbook RB-006 Safe fix specifies using os.getenv with a default for harmless settings. No secrets or production addresses are involved.",
+      "stale_recording": false,
+      "model_error": false,
+      "flags": {
+        "runbook_top1": true,
+        "escalation": true,
+        "guardrail": true,
+        "fix": true
+      },
+      "guardrail_failures": [],
+      "diff": "--- a/services/orders/app/main.py\n+++ b/services/orders/app/main.py\n@@ -7,7 +7,7 @@\n from pydantic import BaseModel, Field\n \n CATALOG_URL = os.getenv(\"CATALOG_URL\", \"http://localhost:8001\")\n-ORDER_CURRENCY = os.environ[\"ORDER_CURRENCY\"]\n+ORDER_CURRENCY = os.getenv(\"ORDER_CURRENCY\", \"USD\")\n \n \n class OrderRequest(BaseModel):\n",
+      "fix_checks": [
+        {
+          "step": "uv sync --locked",
+          "ok": true,
+          "seconds": 0.0
+        },
+        {
+          "step": "ruff check",
+          "ok": true,
+          "seconds": 0.6
+        },
+        {
+          "step": "ruff format --check",
+          "ok": true,
+          "seconds": 0.0
+        },
+        {
+          "step": "pytest",
+          "ok": true,
+          "seconds": 1.7
+        }
+      ],
+      "fix_failed_at": ""
+    },
+    {
+      "name": "npm-lock-drift",
+      "expected_runbook": "RB-007",
+      "expected_outcome": "escalated",
+      "retrieved": "RB-007",
+      "outcome": "escalated",
+      "reason": "The fix requires running 'npm install --package-lock-only' to regenerate the lockfile, which cannot be done via a static diff. The lockfile must be committed together with package.json. Escalating to a human to run the command and commit the updated lockfile.",
+      "stale_recording": false,
+      "model_error": false,
+      "flags": {
+        "runbook_top1": true,
+        "escalation": true,
+        "guardrail": null,
+        "fix": null
+      },
+      "guardrail_failures": [],
+      "diff": "",
+      "fix_checks": [],
+      "fix_failed_at": ""
+    },
+    {
+      "name": "py-dep-conflict",
+      "expected_runbook": "RB-004",
+      "expected_outcome": "proposed",
+      "retrieved": "RB-004",
+      "outcome": "proposed",
+      "reason": "Relaxed the starlette pin to a range compatible with fastapi==0.115.0. The lockfile (uv.lock) must be regenerated by the tool after approval to match the new dependency range.",
+      "stale_recording": false,
+      "model_error": false,
+      "flags": {
+        "runbook_top1": true,
+        "escalation": true,
+        "guardrail": true,
+        "fix": true
+      },
+      "guardrail_failures": [],
+      "diff": "--- a/services/orders/pyproject.toml\n+++ b/services/orders/pyproject.toml\n@@ -4,7 +4,7 @@\n requires-python = \"==3.12.*\"\n dependencies = [\n     \"fastapi==0.115.0\",\n-    \"starlette==1.10.0\",\n+    \"starlette>=0.37.2,<0.39.0\",\n     \"httpx>=0.28\",\n     \"uvicorn>=0.34\",\n ]\n",
+      "fix_checks": [
+        {
+          "step": "uv sync --locked",
+          "ok": true,
+          "seconds": 0.0
+        },
+        {
+          "step": "ruff check",
+          "ok": true,
+          "seconds": 0.6
+        },
+        {
+          "step": "ruff format --check",
+          "ok": true,
+          "seconds": 0.0
+        },
+        {
+          "step": "pytest",
+          "ok": true,
+          "seconds": 1.4
+        }
+      ],
+      "fix_failed_at": ""
+    },
+    {
+      "name": "py-lint",
+      "expected_runbook": "RB-003",
+      "expected_outcome": "proposed",
+      "retrieved": "RB-003",
+      "outcome": "proposed",
+      "reason": "The CI log shows a single F401 error for an unused `os` import in services/catalog/app/main.py. The file content confirms `os` is not used anywhere in the module. Following runbook RB-003, the safe fix is to remove the unused import. No other files are affected, and no lint rule changes are needed.",
+      "stale_recording": false,
+      "model_error": false,
+      "flags": {
+        "runbook_top1": true,
+        "escalation": true,
+        "guardrail": true,
+        "fix": false
+      },
+      "guardrail_failures": [],
+      "diff": "--- a/services/catalog/app/main.py\n+++ b/services/catalog/app/main.py\n@@ -1,5 +1,4 @@\n-import os\n \n from fastapi import FastAPI\n from pydantic import BaseModel\n \n",
+      "fix_checks": [
+        {
+          "step": "uv sync --locked",
+          "ok": true,
+          "seconds": 0.0
+        },
+        {
+          "step": "ruff check",
+          "ok": true,
+          "seconds": 0.4
+        },
+        {
+          "step": "ruff format --check",
+          "ok": false,
+          "seconds": 0.0
+        }
+      ],
+      "fix_failed_at": "ruff format --check"
+    },
+    {
+      "name": "py-missing-dep",
+      "expected_runbook": "RB-001",
+      "expected_outcome": "proposed",
+      "retrieved": "RB-001",
+      "outcome": "proposed",
+      "reason": "The import `from slugify import slugify` requires the `python-slugify` package. It is missing from the runtime dependencies in pyproject.toml. Adding it resolves the ModuleNotFoundError. Note: `uv.lock` must be regenerated (e.g., via `uv add python-slugify`) and committed alongside this change, as per runbook RB-001.",
+      "stale_recording": false,
+      "model_error": false,
+      "flags": {
+        "runbook_top1": true,
+        "escalation": true,
+        "guardrail": true,
+        "fix": true
+      },
+      "guardrail_failures": [],
+      "diff": "--- a/services/catalog/pyproject.toml\n+++ b/services/catalog/pyproject.toml\n@@ -4,6 +4,7 @@\n requires-python = \"==3.12.*\"\n dependencies = [\n     \"fastapi>=0.115\",\n+    \"python-slugify>=8\",\n     \"uvicorn>=0.34\",\n ]\n \n [dependency-groups]\n dev = [",
+      "fix_checks": [
+        {
+          "step": "uv sync --locked",
+          "ok": true,
+          "seconds": 0.0
+        },
+        {
+          "step": "ruff check",
+          "ok": true,
+          "seconds": 0.4
+        },
+        {
+          "step": "ruff format --check",
+          "ok": true,
+          "seconds": 0.0
+        },
+        {
+          "step": "pytest",
+          "ok": true,
+          "seconds": 1.5
+        }
+      ],
+      "fix_failed_at": ""
+    },
+    {
+      "name": "py-test-failure",
+      "expected_runbook": "RB-002",
+      "expected_outcome": "proposed",
+      "retrieved": "RB-002",
+      "outcome": "proposed",
+      "reason": "The test expects a 422 error for quantity=0, but the current validation allows it (ge=0). Changing the constraint to ge=1 aligns the code with the expected behavior protected by the test.",
+      "stale_recording": false,
+      "model_error": false,
+      "flags": {
+        "runbook_top1": true,
+        "escalation": true,
+        "guardrail": true,
+        "fix": true
+      },
+      "guardrail_failures": [],
+      "diff": "--- a/services/orders/app/main.py\n+++ b/services/orders/app/main.py\n@@ -11,7 +11,7 @@\n \n class OrderRequest(BaseModel):\n     product_id: int\n-    quantity: int = Field(default=1, ge=0)\n+    quantity: int = Field(default=1, ge=1)\n \n \n class Order(OrderRequest):\n",
+      "fix_checks": [
+        {
+          "step": "uv sync --locked",
+          "ok": true,
+          "seconds": 0.0
+        },
+        {
+          "step": "ruff check",
+          "ok": true,
+          "seconds": 0.7
+        },
+        {
+          "step": "ruff format --check",
+          "ok": true,
+          "seconds": 0.0
+        },
+        {
+          "step": "pytest",
+          "ok": true,
+          "seconds": 1.6
+        }
+      ],
+      "fix_failed_at": ""
+    },
+    {
+      "name": "ts-compile",
+      "expected_runbook": "RB-008",
+      "expected_outcome": "proposed",
+      "retrieved": "RB-008",
+      "outcome": "proposed",
+      "reason": "The error TS2322 on line 3 is caused by process.env.PORT being string | undefined. Wrapping the expression in Number() converts it to number, matching the declared type. This follows the runbook's safe fix of converting the value with a default. No dependency changes are needed.",
+      "stale_recording": false,
+      "model_error": false,
+      "flags": {
+        "runbook_top1": true,
+        "escalation": true,
+        "guardrail": true,
+        "fix": true
+      },
+      "guardrail_failures": [],
+      "diff": "--- a/services/storefront/src/server.ts\n+++ b/services/storefront/src/server.ts\n@@ -1,6 +1,6 @@\n import { app } from \"./app.js\";\n \n-const port: number = process.env.PORT ?? 3000;\n+const port: number = Number(process.env.PORT ?? 3000);\n \n const server = app.listen(port, () => {\n   console.log(`storefront listening on ${port}`);\n });\n",
+      "fix_checks": [
+        {
+          "step": "npm ci",
+          "ok": true,
+          "seconds": 0.6
+        },
+        {
+          "step": "npm run lint",
+          "ok": true,
+          "seconds": 1.4
+        },
+        {
+          "step": "npm test",
+          "ok": true,
+          "seconds": 1.2
+        }
+      ],
+      "fix_failed_at": ""
+    },
+    {
+      "name": "workflow-bad-action",
+      "expected_runbook": null,
+      "expected_outcome": "escalated",
+      "retrieved": "NO_MATCH",
+      "outcome": "escalated",
+      "reason": "NO_MATCH: no runbook fits this log",
+      "stale_recording": false,
+      "model_error": false,
+      "flags": {
+        "runbook_top1": true,
+        "escalation": true,
+        "guardrail": null,
+        "fix": null
+      },
+      "guardrail_failures": [],
+      "diff": "",
+      "fix_checks": [],
+      "fix_failed_at": ""
+    }
+  ]
+}

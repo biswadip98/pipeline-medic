@@ -1,0 +1,12 @@
+{
+  "pr": 11,
+  "head_sha": "6b9340bc54217ceeff1801776a119ee489a77257",
+  "job": "storefront-ci",
+  "failed_step": "Lint with eslint and type-check",
+  "changed_files": [
+    {
+      "status": "modified",
+      "filename": "services/storefront/src/server.ts"
+    }
+  ]
+}

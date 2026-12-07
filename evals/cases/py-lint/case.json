@@ -1,0 +1,9 @@
+{
+  "runbook": "RB-003",
+  "outcome": "proposed",
+  "service": "catalog",
+  "checks": [
+    "python"
+  ],
+  "note": ""
+}

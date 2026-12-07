@@ -1,0 +1,12 @@
+{
+  "pr": 7,
+  "head_sha": "26395d3c0aca3f0b76b87281294d76e858118d51",
+  "job": "orders-ci",
+  "failed_step": "Install dependencies",
+  "changed_files": [
+    {
+      "status": "modified",
+      "filename": "services/orders/pyproject.toml"
+    }
+  ]
+}

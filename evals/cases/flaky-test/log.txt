@@ -1,0 +1,313 @@
+﻿2026-12-04T04:41:10.1079934Z Current runner version: '2.338.2'
+2026-12-04T04:41:10.1096863Z ##[group]Runner Image Provisioner
+2026-12-04T04:41:10.1097488Z Hosted Compute Agent
+2026-12-04T04:41:10.1097924Z Version: 20261111.635
+2026-12-04T04:41:10.1098419Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-04T04:41:10.1098934Z Build Date: 2026-11-11T01:49:01Z
+2026-12-04T04:41:10.1099473Z Worker ID: {d5a64ef2-0a31-4b61-8140-d27f48dd13d8}
+2026-12-04T04:41:10.1099979Z Region: us-west-2
+2026-12-04T04:41:10.1100384Z Cloud: AWS
+2026-12-04T04:41:10.1100774Z ##[endgroup]
+2026-12-04T04:41:10.1101643Z ##[group]Operating System
+2026-12-04T04:41:10.1102063Z Ubuntu
+2026-12-04T04:41:10.1102456Z 26.04.1
+2026-12-04T04:41:10.1102840Z LTS
+2026-12-04T04:41:10.1103247Z ##[endgroup]
+2026-12-04T04:41:10.1103630Z ##[group]Runner Image
+2026-12-04T04:41:10.1104282Z Image: ubuntu-26.04
+2026-12-04T04:41:10.1104720Z Version: 20261129.15.1
+2026-12-04T04:41:10.1105615Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-04T04:41:10.1106709Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15
+2026-12-04T04:41:10.1107373Z ##[endgroup]
+2026-12-04T04:41:10.1108208Z ##[group]GITHUB_TOKEN Permissions
+2026-12-04T04:41:10.1109725Z Contents: read
+2026-12-04T04:41:10.1110157Z Metadata: read
+2026-12-04T04:41:10.1110552Z ##[endgroup]
+2026-12-04T04:41:10.1111950Z Secret source: Actions
+2026-12-04T04:41:10.1112625Z Cache mode: write
+2026-12-04T04:41:10.1113111Z Prepare workflow directory
+2026-12-04T04:41:10.1376647Z Prepare all required actions
+2026-12-04T04:41:10.1411401Z Getting action download info
+2026-12-04T04:41:10.4603407Z Download action repository 'actions/checkout@v7' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-12-04T04:41:11.7978516Z Download action repository 'astral-sh/setup-uv@v10.4.2' (SHA:36300bab3f61b84e19f32b6bd26b7897f3c7e951)
+2026-12-04T04:41:12.3148745Z Complete job name: orders-ci
+2026-12-04T04:41:12.3714608Z ##[group]Run actions/checkout@v7
+2026-12-04T04:41:12.3715259Z with:
+2026-12-04T04:41:12.3715539Z   repository: biswadip98/shoplite
+2026-12-04T04:41:12.3717874Z   token: ***
+2026-12-04T04:41:12.3718143Z   ssh-strict: true
+2026-12-04T04:41:12.3718415Z   ssh-user: git
+2026-12-04T04:41:12.3718714Z   persist-credentials: true
+2026-12-04T04:41:12.3719035Z   clean: true
+2026-12-04T04:41:12.3719317Z   sparse-checkout-cone-mode: true
+2026-12-04T04:41:12.3719617Z   fetch-depth: 1
+2026-12-04T04:41:12.3719886Z   fetch-tags: false
+2026-12-04T04:41:12.3720174Z   show-progress: true
+2026-12-04T04:41:12.3720438Z   lfs: false
+2026-12-04T04:41:12.3720695Z   submodules: false
+2026-12-04T04:41:12.3720973Z   set-safe-directory: true
+2026-12-04T04:41:12.3721296Z   allow-unsafe-pr-checkout: false
+2026-12-04T04:41:12.3721693Z ##[endgroup]
+2026-12-04T04:41:14.7767292Z Syncing repository: biswadip98/shoplite
+2026-12-04T04:41:14.7768418Z ##[group]Getting Git version info
+2026-12-04T04:41:14.7768856Z Working directory is '/home/runner/work/shoplite/shoplite'
+2026-12-04T04:41:14.7769360Z [command]/usr/bin/git version
+2026-12-04T04:41:14.7778038Z git version 2.56.1
+2026-12-04T04:41:14.7789873Z ##[endgroup]
+2026-12-04T04:41:14.7796097Z Temporarily overriding HOME='/home/runner/work/_temp/08577085-4ca1-4482-9339-53b7ce683f52' before making global git config changes
+2026-12-04T04:41:14.7797036Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-04T04:41:14.7799056Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/shoplite/shoplite
+2026-12-04T04:41:14.8273041Z Deleting the contents of '/home/runner/work/shoplite/shoplite'
+2026-12-04T04:41:14.8276683Z ##[group]Determining repository object format
+2026-12-04T04:41:14.8277748Z ##[endgroup]
+2026-12-04T04:41:14.8278173Z ##[group]Initializing the repository
+2026-12-04T04:41:14.8281514Z [command]/usr/bin/git init /home/runner/work/shoplite/shoplite
+2026-12-04T04:41:14.8704721Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-04T04:41:14.8705498Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-04T04:41:14.8705944Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-04T04:41:14.8706272Z hint: call:
+2026-12-04T04:41:14.8706460Z hint:
+2026-12-04T04:41:14.8706822Z hint: 	git config --global init.defaultBranch <name>
+2026-12-04T04:41:14.8707098Z hint:
+2026-12-04T04:41:14.8707375Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-04T04:41:14.8707795Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-04T04:41:14.8708121Z hint:
+2026-12-04T04:41:14.8708326Z hint: 	git branch -m <name>
+2026-12-04T04:41:14.8708538Z hint:
+2026-12-04T04:41:14.8708838Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-04T04:41:14.8733413Z Initialized empty Git repository in /home/runner/work/shoplite/shoplite/.git/
+2026-12-04T04:41:14.8740298Z [command]/usr/bin/git remote add origin https://github.com/biswadip98/shoplite
+2026-12-04T04:41:14.8796275Z ##[endgroup]
+2026-12-04T04:41:14.8796843Z ##[group]Disabling automatic garbage collection
+2026-12-04T04:41:14.8798835Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-04T04:41:14.8819299Z ##[endgroup]
+2026-12-04T04:41:14.8819920Z ##[group]Setting up auth
+2026-12-04T04:41:14.8820280Z Removing SSH command configuration
+2026-12-04T04:41:14.8823587Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-04T04:41:14.8845802Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-04T04:41:15.2746731Z Removing HTTP extra header
+2026-12-04T04:41:15.2750288Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-04T04:41:15.2771874Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-04T04:41:15.2934450Z Removing includeIf entries pointing to credentials config files
+2026-12-04T04:41:15.2937980Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-04T04:41:15.2963445Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-04T04:41:15.3132901Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-f89eb72e-0259-4079-8b98-dd4c65d0d7ac.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-04T04:41:15.3156368Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/shoplite/shoplite/.git.path /home/runner/work/_temp/git-credentials-f89eb72e-0259-4079-8b98-dd4c65d0d7ac.config
+2026-12-04T04:41:15.3177634Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/shoplite/shoplite/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-f89eb72e-0259-4079-8b98-dd4c65d0d7ac.config
+2026-12-04T04:41:15.3201222Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-f89eb72e-0259-4079-8b98-dd4c65d0d7ac.config
+2026-12-04T04:41:15.3220752Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-f89eb72e-0259-4079-8b98-dd4c65d0d7ac.config
+2026-12-04T04:41:15.3239123Z ##[endgroup]
+2026-12-04T04:41:15.3239527Z ##[group]Fetching the repository
+2026-12-04T04:41:15.3244450Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +bb5a0cc20ea6c32bec7abe92222c5153742fba6b:refs/remotes/pull/4/merge
+2026-12-04T04:41:15.8083467Z From https://github.com/biswadip98/shoplite
+2026-12-04T04:41:15.8084255Z  * [new ref]         bb5a0cc20ea6c32bec7abe92222c5153742fba6b -> pull/4/merge
+2026-12-04T04:41:15.8086802Z ##[endgroup]
+2026-12-04T04:41:15.8087206Z ##[group]Determining the checkout info
+2026-12-04T04:41:15.8087598Z ##[endgroup]
+2026-12-04T04:41:15.8104907Z [command]/usr/bin/git sparse-checkout disable
+2026-12-04T04:41:15.8143074Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-04T04:41:15.8162492Z ##[group]Checking out the ref
+2026-12-04T04:41:15.8166101Z [command]/usr/bin/git checkout --progress --force refs/remotes/pull/4/merge
+2026-12-04T04:41:15.8232080Z Note: switching to 'refs/remotes/pull/4/merge'.
+2026-12-04T04:41:15.8232321Z 
+2026-12-04T04:41:15.8232516Z You are in 'detached HEAD' state. You can look around, make experimental
+2026-12-04T04:41:15.8232946Z changes and commit them, and you can discard any commits you make in this
+2026-12-04T04:41:15.8233306Z state without impacting any branches by switching back to a branch.
+2026-12-04T04:41:15.8233508Z 
+2026-12-04T04:41:15.8233691Z If you want to create a new branch to retain commits you create, you may
+2026-12-04T04:41:15.8234330Z do so (now or later) by using -c with the switch command. Example:
+2026-12-04T04:41:15.8234613Z 
+2026-12-04T04:41:15.8234742Z   git switch -c <new-branch-name>
+2026-12-04T04:41:15.8234914Z 
+2026-12-04T04:41:15.8235004Z Or undo this operation with:
+2026-12-04T04:41:15.8235150Z 
+2026-12-04T04:41:15.8235219Z   git switch -
+2026-12-04T04:41:15.8235328Z 
+2026-12-04T04:41:15.8235515Z Turn off this advice by setting config variable advice.detachedHead to false
+2026-12-04T04:41:15.8235738Z 
+2026-12-04T04:41:15.8235992Z HEAD is now at bb5a0cc Merge 2a50d3a24b5dbbe73b8ddaaaff3b3b914563b809 into ee2804acf80249c785d6ba0e81e576c830e95320
+2026-12-04T04:41:15.8245167Z ##[endgroup]
+2026-12-04T04:41:15.8287714Z [command]/usr/bin/git log -1 --format=%H
+2026-12-04T04:41:15.8303819Z bb5a0cc20ea6c32bec7abe92222c5153742fba6b
+2026-12-04T04:41:15.8507386Z ##[group]Run astral-sh/setup-uv@v10.4.2
+2026-12-04T04:41:15.8507594Z with:
+2026-12-04T04:41:15.8507753Z   python-version: 3.12
+2026-12-04T04:41:15.8507934Z   activate-environment: false
+2026-12-04T04:41:15.8508132Z   no-project: false
+2026-12-04T04:41:15.8508342Z   working-directory: /home/runner/work/shoplite/shoplite
+2026-12-04T04:41:15.8508591Z   require-checksums: false
+2026-12-04T04:41:15.8510536Z   github-token: ***
+2026-12-04T04:41:15.8510698Z   enable-cache: auto
+2026-12-04T04:41:15.8511104Z   cache-dependency-glob: **/*requirements*.txt
+**/*requirements*.in
+**/*constraints*.txt
+**/*constraints*.in
+**/pyproject.toml
+**/uv.lock
+**/*.py.lock
+
+2026-12-04T04:41:15.8511532Z   restore-cache: true
+2026-12-04T04:41:15.8511692Z   save-cache: auto
+2026-12-04T04:41:15.8511922Z   prune-cache: false
+2026-12-04T04:41:15.8512106Z   cache-python: false
+2026-12-04T04:41:15.8512286Z   ignore-nothing-to-cache: false
+2026-12-04T04:41:15.8512486Z   ignore-empty-workdir: false
+2026-12-04T04:41:15.8512751Z   download-from-astral-mirror: true
+2026-12-04T04:41:15.8512958Z   add-problem-matchers: true
+2026-12-04T04:41:15.8513134Z   quiet: false
+2026-12-04T04:41:15.8513295Z   resolution-strategy: highest
+2026-12-04T04:41:15.8513487Z ##[endgroup]
+2026-12-04T04:41:15.9719628Z Trying to find version for uv in: /home/runner/work/shoplite/shoplite/uv.toml
+2026-12-04T04:41:15.9720233Z Could not find file: /home/runner/work/shoplite/shoplite/uv.toml
+2026-12-04T04:41:15.9720795Z Trying to find version for uv in: /home/runner/work/shoplite/shoplite/pyproject.toml
+2026-12-04T04:41:15.9721413Z Could not find file: /home/runner/work/shoplite/shoplite/pyproject.toml
+2026-12-04T04:41:15.9722038Z Could not determine uv version from uv.toml or pyproject.toml. Falling back to latest.
+2026-12-04T04:41:15.9722991Z Fetching manifest data from https://releases.astral.sh/github/versions/main/v1/uv.ndjson ...
+2026-12-04T04:41:16.0800840Z Downloading uv from "https://releases.astral.sh/github/uv/releases/download/0.13.12/uv-x86_64-unknown-linux-gnu.tar.gz" ...
+2026-12-04T04:41:16.2238048Z [command]/usr/bin/tar xz --warning=no-unknown-keyword --overwrite -C /home/runner/work/_temp/63f236ca-e9e9-4e4e-b68f-362ee6b52eb3 -f /home/runner/work/_temp/11057a4a-c8f4-46b6-bb2f-22026549702b
+2026-12-04T04:41:16.4153309Z Added /home/runner/.local/bin to the path
+2026-12-04T04:41:16.4155525Z Added /opt/hostedtoolcache/uv/0.13.12/x86_64 to the path
+2026-12-04T04:41:16.4156301Z Set UV_PYTHON_INSTALL_DIR to /home/runner/work/_temp/uv-python-dir
+2026-12-04T04:41:16.4156752Z Added /home/runner/work/_temp/uv-python-dir to the path
+2026-12-04T04:41:16.4157089Z Set UV_PYTHON to 3.12
+2026-12-04T04:41:16.4172043Z Set UV_CACHE_DIR to /home/runner/work/_temp/setup-uv-cache
+2026-12-04T04:41:16.4172427Z Successfully installed uv version 0.13.12
+2026-12-04T04:41:16.4173645Z Searching files using cache dependency glob: /home/runner/work/shoplite/shoplite/**/*requirements*.txt,/home/runner/work/shoplite/shoplite/**/*requirements*.in,/home/runner/work/shoplite/shoplite/**/*constraints*.txt,/home/runner/work/shoplite/shoplite/**/*constraints*.in,/home/runner/work/shoplite/shoplite/**/pyproject.toml,/home/runner/work/shoplite/shoplite/**/uv.lock,/home/runner/work/shoplite/shoplite/**/*.py.lock
+2026-12-04T04:41:16.5180396Z /home/runner/work/shoplite/shoplite/services/catalog/pyproject.toml
+2026-12-04T04:41:16.5193307Z /home/runner/work/shoplite/shoplite/services/catalog/uv.lock
+2026-12-04T04:41:16.5204242Z /home/runner/work/shoplite/shoplite/services/orders/pyproject.toml
+2026-12-04T04:41:16.5211491Z /home/runner/work/shoplite/shoplite/services/orders/uv.lock
+2026-12-04T04:41:16.5226414Z Found 4 files to hash.
+2026-12-04T04:41:16.5275693Z Trying to restore cache from GitHub Actions cache with key: setup-uv-2-x86_64-unknown-linux-gnu-ubuntu-26.04-3.12-2db6248dd35029d8eef6b2dfec99c2c94b526d4d4a5372ae1049614cabbeaa84
+2026-12-04T04:41:16.8674223Z Cache hit for: setup-uv-2-x86_64-unknown-linux-gnu-ubuntu-26.04-3.12-2db6248dd35029d8eef6b2dfec99c2c94b526d4d4a5372ae1049614cabbeaa84
+2026-12-04T04:41:18.2030633Z Received 0 of 15412136 (0.0%), 0.0 MBs/sec
+2026-12-04T04:41:18.7840756Z Received 15412136 of 15412136 (100.0%), 9.3 MBs/sec
+2026-12-04T04:41:18.7841419Z Cache Size: ~15 MB (15412136 B)
+2026-12-04T04:41:18.7863433Z [command]/usr/bin/tar -xf /home/runner/work/_temp/fd5cff82-ba4d-462e-b38d-c1cc56904fcc/cache.tzst -P -C /home/runner/work/shoplite/shoplite --use-compress-program unzstd
+2026-12-04T04:41:18.8520111Z Cache restored successfully
+2026-12-04T04:41:18.8526973Z cache restored from GitHub Actions cache with key: setup-uv-2-x86_64-unknown-linux-gnu-ubuntu-26.04-3.12-2db6248dd35029d8eef6b2dfec99c2c94b526d4d4a5372ae1049614cabbeaa84
+2026-12-04T04:41:18.9628633Z ##[group]Run uv sync --locked
+2026-12-04T04:41:18.9628922Z [36;1muv sync --locked[0m
+2026-12-04T04:41:18.9651467Z shell: /usr/bin/bash -e {0}
+2026-12-04T04:41:18.9651786Z env:
+2026-12-04T04:41:18.9652031Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-04T04:41:18.9652300Z   UV_PYTHON: 3.12
+2026-12-04T04:41:18.9652506Z   UV_CACHE_DIR: /home/runner/work/_temp/setup-uv-cache
+2026-12-04T04:41:18.9652743Z ##[endgroup]
+2026-12-04T04:41:19.1284465Z Downloading cpython-3.12.16-linux-x86_64-gnu (download) (33.2MiB)
+2026-12-04T04:41:19.6816851Z  Downloaded cpython-3.12.16-linux-x86_64-gnu (download)
+2026-12-04T04:41:19.7901531Z Using CPython 3.12.16
+2026-12-04T04:41:19.7901836Z Creating virtual environment at: .venv
+2026-12-04T04:41:19.7912770Z Resolved 25 packages in 0.49ms
+2026-12-04T04:41:19.7968762Z Installed 23 packages in 4ms
+2026-12-04T04:41:19.7969061Z  + annotated-doc==0.0.7
+2026-12-04T04:41:19.7969287Z  + annotated-types==0.8.0
+2026-12-04T04:41:19.7969578Z  + anyio==4.16.0
+2026-12-04T04:41:19.7969778Z  + certifi==2026.11.20
+2026-12-04T04:41:19.7969971Z  + click==8.5.1
+2026-12-04T04:41:19.7970165Z  + fastapi==0.165.1
+2026-12-04T04:41:19.7970359Z  + h11==0.16.0
+2026-12-04T04:41:19.7970624Z  + httpcore==1.0.9
+2026-12-04T04:41:19.7970817Z  + httpx==0.29.0
+2026-12-04T04:41:19.7970995Z  + idna==3.21
+2026-12-04T04:41:19.7971179Z  + iniconfig==2.3.1
+2026-12-04T04:41:19.7971400Z  + opentelemetry-api==1.45.3
+2026-12-04T04:41:19.7971629Z  + packaging==26.4
+2026-12-04T04:41:19.7971954Z  + pluggy==1.7.0
+2026-12-04T04:41:19.7972295Z  + pydantic==2.14.4
+2026-12-04T04:41:19.7972498Z  + pydantic-core==2.50.5
+2026-12-04T04:41:19.7972728Z  + pygments==2.21.0
+2026-12-04T04:41:19.7972915Z  + pytest==9.2.0
+2026-12-04T04:41:19.7973067Z  + ruff==0.17.6
+2026-12-04T04:41:19.7973229Z  + starlette==1.10.0
+2026-12-04T04:41:19.7973453Z  + typing-extensions==4.16.0
+2026-12-04T04:41:19.7973643Z  + typing-inspection==0.4.5
+2026-12-04T04:41:19.7973822Z  + uvicorn==0.55.0
+2026-12-04T04:41:19.8016815Z ##[group]Run uv run ruff check . && uv run ruff format --check .
+2026-12-04T04:41:19.8017192Z [36;1muv run ruff check . && uv run ruff format --check .[0m
+2026-12-04T04:41:19.8033732Z shell: /usr/bin/bash -e {0}
+2026-12-04T04:41:19.8034080Z env:
+2026-12-04T04:41:19.8034316Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-04T04:41:19.8034567Z   UV_PYTHON: 3.12
+2026-12-04T04:41:19.8034760Z   UV_CACHE_DIR: /home/runner/work/_temp/setup-uv-cache
+2026-12-04T04:41:19.8034982Z ##[endgroup]
+2026-12-04T04:41:19.9241407Z All checks passed!
+2026-12-04T04:41:19.9357992Z 3 files already formatted
+2026-12-04T04:41:19.9389330Z ##[group]Run uv run pytest
+2026-12-04T04:41:19.9389545Z [36;1muv run pytest[0m
+2026-12-04T04:41:19.9404647Z shell: /usr/bin/bash -e {0}
+2026-12-04T04:41:19.9404847Z env:
+2026-12-04T04:41:19.9405062Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-04T04:41:19.9405314Z   UV_PYTHON: 3.12
+2026-12-04T04:41:19.9405515Z   UV_CACHE_DIR: /home/runner/work/_temp/setup-uv-cache
+2026-12-04T04:41:19.9405742Z ##[endgroup]
+2026-12-04T04:41:21.2078317Z ============================= test session starts ==============================
+2026-12-04T04:41:21.2078748Z platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+2026-12-04T04:41:21.2079109Z rootdir: /home/runner/work/shoplite/shoplite/services/orders
+2026-12-04T04:41:21.2079375Z configfile: pyproject.toml
+2026-12-04T04:41:21.2079561Z testpaths: tests
+2026-12-04T04:41:21.2079727Z plugins: anyio-4.16.0
+2026-12-04T04:41:21.2079916Z collected 6 items
+2026-12-04T04:41:21.2080018Z 
+2026-12-04T04:41:21.6364330Z tests/test_main.py ..F...                                                [100%]
+2026-12-04T04:41:21.6364664Z 
+2026-12-04T04:41:21.6364807Z =================================== FAILURES ===================================
+2026-12-04T04:41:21.6365186Z ______________________________ test_order_is_fast ______________________________
+2026-12-04T04:41:21.6365430Z 
+2026-12-04T04:41:21.6365526Z known_products = None
+2026-12-04T04:41:21.6365671Z 
+2026-12-04T04:41:21.6365781Z     def test_order_is_fast(known_products):
+2026-12-04T04:41:21.6366011Z         start = time.perf_counter()
+2026-12-04T04:41:21.6366274Z         response = client.post("/orders", json={"product_id": 1})
+2026-12-04T04:41:21.6366548Z         assert response.status_code == 201
+2026-12-04T04:41:21.6366810Z >       assert time.perf_counter() - start < 0.05
+2026-12-04T04:41:21.6367055Z E       assert (174.481597755 - 174.304546541) < 0.05
+2026-12-04T04:41:21.6367333Z E        +  where 174.481597755 = <built-in function perf_counter>()
+2026-12-04T04:41:21.6367654Z E        +    where <built-in function perf_counter> = time.perf_counter
+2026-12-04T04:41:21.6367836Z 
+2026-12-04T04:41:21.6367929Z tests/test_main.py:38: AssertionError
+2026-12-04T04:41:21.6368168Z =============================== warnings summary ===============================
+2026-12-04T04:41:21.6368473Z .venv/lib/python3.12/site-packages/fastapi/testclient.py:1
+2026-12-04T04:41:21.6369189Z   /home/runner/work/shoplite/shoplite/services/orders/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+2026-12-04T04:41:21.6369915Z     from starlette.testclient import TestClient as TestClient  # noqa
+2026-12-04T04:41:21.6370122Z 
+2026-12-04T04:41:21.6370284Z -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2026-12-04T04:41:21.6370601Z =========================== short test summary info ============================
+2026-12-04T04:41:21.6371211Z FAILED tests/test_main.py::test_order_is_fast - assert (174.481597755 - 174.304546541) < 0.05
+2026-12-04T04:41:21.6371563Z  +  where 174.481597755 = <built-in function perf_counter>()
+2026-12-04T04:41:21.6371994Z  +    where <built-in function perf_counter> = time.perf_counter
+2026-12-04T04:41:21.6372342Z ==================== 1 failed, 5 passed, 1 warning in 0.92s ====================
+2026-12-04T04:41:21.7000566Z ##[error]Process completed with exit code 1.
+2026-12-04T04:41:21.7103257Z Post job cleanup.
+2026-12-04T04:41:21.7726408Z [command]/usr/bin/git version
+2026-12-04T04:41:21.7742286Z git version 2.56.1
+2026-12-04T04:41:21.7773115Z Temporarily overriding HOME='/home/runner/work/_temp/229d474f-f8bc-42b0-bbc6-abe638e2a6cf' before making global git config changes
+2026-12-04T04:41:21.7774422Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-04T04:41:21.7777333Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/shoplite/shoplite
+2026-12-04T04:41:21.7799882Z Removing SSH command configuration
+2026-12-04T04:41:21.7804859Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-04T04:41:21.7827753Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-04T04:41:21.8015867Z Removing HTTP extra header
+2026-12-04T04:41:21.8019288Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-04T04:41:21.8040826Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-04T04:41:21.8222732Z Removing includeIf entries pointing to credentials config files
+2026-12-04T04:41:21.8227586Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-04T04:41:21.8244802Z includeif.gitdir:/home/runner/work/shoplite/shoplite/.git.path
+2026-12-04T04:41:21.8245378Z includeif.gitdir:/home/runner/work/shoplite/shoplite/.git/worktrees/*.path
+2026-12-04T04:41:21.8245880Z includeif.gitdir:/github/workspace/.git.path
+2026-12-04T04:41:21.8246320Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-04T04:41:21.8250392Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/shoplite/shoplite/.git.path
+2026-12-04T04:41:21.8273055Z /home/runner/work/_temp/git-credentials-f89eb72e-0259-4079-8b98-dd4c65d0d7ac.config
+2026-12-04T04:41:21.8280479Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/shoplite/shoplite/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-f89eb72e\-0259\-4079\-8b98\-dd4c65d0d7ac\.config
+2026-12-04T04:41:21.8309294Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/shoplite/shoplite/.git/worktrees/*.path
+2026-12-04T04:41:21.8330952Z /home/runner/work/_temp/git-credentials-f89eb72e-0259-4079-8b98-dd4c65d0d7ac.config
+2026-12-04T04:41:21.8338116Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/shoplite/shoplite/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-f89eb72e\-0259\-4079\-8b98\-dd4c65d0d7ac\.config
+2026-12-04T04:41:21.8361474Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-04T04:41:21.8379340Z /github/runner_temp/git-credentials-f89eb72e-0259-4079-8b98-dd4c65d0d7ac.config
+2026-12-04T04:41:21.8384366Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-f89eb72e\-0259\-4079\-8b98\-dd4c65d0d7ac\.config
+2026-12-04T04:41:21.8411351Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-04T04:41:21.8427234Z /github/runner_temp/git-credentials-f89eb72e-0259-4079-8b98-dd4c65d0d7ac.config
+2026-12-04T04:41:21.8431141Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-f89eb72e\-0259\-4079\-8b98\-dd4c65d0d7ac\.config
+2026-12-04T04:41:21.8453085Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-04T04:41:21.8618183Z Removing credentials config '/home/runner/work/_temp/git-credentials-f89eb72e-0259-4079-8b98-dd4c65d0d7ac.config'
+2026-12-04T04:41:21.8718189Z Cleaning up orphan processes

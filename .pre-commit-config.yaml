@@ -2,8 +2,12 @@ repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.6
     hooks:
+      # Copies of shoplite with broken code on purpose (the saved services have their
+      # own ruff config, so the exclude in pyproject.toml does not reach them)
       - id: ruff-check
+        exclude: ^evals/cases/
       - id: ruff-format
+        exclude: ^evals/cases/
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.30.0
     hooks:

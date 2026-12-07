@@ -1,0 +1,12 @@
+{
+  "pr": 6,
+  "head_sha": "2dafb39975a94500edb2b0d570a0216a64d8b7a5",
+  "job": "storefront-ci",
+  "failed_step": "Install dependencies",
+  "changed_files": [
+    {
+      "status": "modified",
+      "filename": "services/storefront/package.json"
+    }
+  ]
+}
