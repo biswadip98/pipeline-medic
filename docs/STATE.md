@@ -72,6 +72,8 @@
   - The score threshold (0.25) was measured on three examples only; look at real scores before trusting it
 - M5-4 Run again (D42): an expired or declined proposal can be re-run on the same incident (`POST /incidents/{id}/rerun`, investigator+), at the PR's current commit, for a new proposal with its own approval. The dashboard shows "Expired at <time>" instead of Approve and a Run Again button. Audited (`rerun.started`, `rerun.refused`); new proposal status `superseded`, new column `proposals.requested_by`
   - Tested on the real database (expiry, decline, new head, four-eyes, two at once, role, executed incident refused). A re-run at an unchanged commit still counts against the 3 model calls per incident (D29), so it may escalate
+- M5-5 Audit timeline hides the "someone looked" rows (`incident.viewed`, `incident.audit_viewed`, `incident.events_opened`) by default; "Show All" brings them back. They stay in the audit log. Demo with real timestamps: `docs/m5-demo.md`
+- M5 Execution + verification: PR, merge, re-run CI, audit log, mem0 writes on green
 
 ## Next
 - M6 Security tests + evals in CI
