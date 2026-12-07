@@ -237,12 +237,25 @@ export function Decision({
   incidentStatus,
   proposal,
   role,
+  executed = false,
 }: {
   incidentId: string;
   incidentStatus: string;
   proposal: ProposalRecord | undefined;
   role: string;
+  // True once a fix was approved and run: then nothing can be run again (D42)
+  executed?: boolean;
 }) {
+  // The agent run itself failed and nothing was executed: it is safe to try again
+  if (incidentStatus === "failed" && !executed) {
+    return (
+      <Section title="Decision" description="The agent run failed, so there is no proposal.">
+        <div className="space-y-3 text-sm">
+          <RunAgain incidentId={incidentId} role={role} />
+        </div>
+      </Section>
+    );
+  }
   // A person said no: there is nothing to approve, but the agent can look again
   if (incidentStatus === "declined" && proposal?.status === "rejected") {
     return (

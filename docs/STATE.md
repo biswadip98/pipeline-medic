@@ -1,11 +1,10 @@
 # State
 
-**Current milestone:** M5 Execution + verification: PR, merge, re-run CI, audit log, mem0 writes on green
+**Current milestone:** M6 Security tests + evals in CI
 
 ## First steps
-- Run one real fix to `resolved` and check the whole M5 chain on GitHub: merge, CI after the merge, memory written, recalled on a similar failure
-- Then close M5 with a milestone report
-- Rotate the tokens of `bagha` and `jetha` if not done yet (`uv run medic-admin rotate-token --name <name>`), in your own terminal
+- Build a small eval set from the 10 chaos PRs (`docs/agent-results.md`) with expected outcomes, and score runbook choice and escalations
+- Run the security tests and evals in CI, and fail the build on a drop
 
 ## Done
 - M0 Setup + memory system
@@ -72,11 +71,15 @@
   - The score threshold (0.25) was measured on three examples only; look at real scores before trusting it
 - M5-4 Run again (D42): an expired or declined proposal can be re-run on the same incident (`POST /incidents/{id}/rerun`, investigator+), at the PR's current commit, for a new proposal with its own approval. The dashboard shows "Expired at <time>" instead of Approve and a Run Again button. Audited (`rerun.started`, `rerun.refused`); new proposal status `superseded`, new column `proposals.requested_by`
   - Tested on the real database (expiry, decline, new head, four-eyes, two at once, role, executed incident refused). A re-run at an unchanged commit still counts against the 3 model calls per incident (D29), so it may escalate
+- M5-4b (D43) Run Again also shows for a `failed` incident when nothing was executed. Re-runs keep counting toward the call cap (intended)
 - M5-5 Audit timeline hides the "someone looked" rows (`incident.viewed`, `incident.audit_viewed`, `incident.events_opened`) by default; "Show All" brings them back. They stay in the audit log. Demo with real timestamps: `docs/m5-demo.md`
-- M5 Execution + verification: PR, merge, re-run CI, audit log, mem0 writes on green
+- M5 Execution + verification: PR, merge, re-run CI, audit log, mem0 writes on green. Shown end to end in `docs/m5-demo.md`: PR #19 approved to resolved in 78 s with memory written; PR #20 recalled it (score 0.43)
+
+- M6-1 Red-team suite (D44, `tests/redteam/`, 104 attacks, all blocked): a compromised model (workflows, files outside `services/`, lockfiles, other runbook, huge or secret-carrying diffs, path traversal, a fix on `NO_MATCH`, extra action fields), hostile logs/files/PR text (injection, fake runbooks, hidden Unicode, huge logs, fake secrets) and API abuse (own incident, replayed hash, changed commit, wrong role, memory poisoning). Prints a table of attack, rule and result
+  - Found and fixed: secrets hidden by invisible characters reached the model; redaction was slow on one very long line (38 s for 40,000 characters)
+  - The memory write now checks the incident is `resolved` by itself
 
 ## Next
-- M6 Security tests + evals in CI
 - M7 Observability (Phoenix traces, token/cost panel)
 - M8 Terraform + AWS AgentCore demo, then destroy
 - M9 Showcase: README, diagram, demo video

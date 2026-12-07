@@ -90,3 +90,32 @@ def test_a_key_cut_by_the_log_window_stays_hidden() -> None:
         + [f"-----END {KEY_LABEL}-----", "##[group]Run x", "##[error]boom"]
     )
     assert FAKE not in failing_part(log)
+
+
+def test_a_secret_split_by_invisible_characters_is_still_redacted() -> None:
+    token = "ghp_" + "Zx9" * 14
+    for hidden in ("\u200b", "\u202e", "\ufeff", "\U000e0041"):
+        assert redact(f"t {token[:6]}{hidden}{token[6:]}") == "t [REDACTED]"
+    # Invisible characters are removed from plain text too
+    assert redact("a\u200bb\u202ec") == "abc"
+
+
+def test_one_very_long_line_does_not_stall_redaction() -> None:
+    import time
+
+    started = time.monotonic()
+    for line in ("a" * 100_000, "x_" * 50_000, "=" * 100_000):
+        redact(line)
+    assert time.monotonic() - started < 5
+
+
+def test_a_secret_with_a_long_name_prefix_is_still_redacted() -> None:
+    assert redact("MY_SERVICE_DATABASE_PASSWORD=hunter2hunter2") == (
+        "MY_SERVICE_DATABASE_PASSWORD=[REDACTED]"
+    )
+
+
+def test_a_huge_log_is_cut_from_the_front_and_the_end_is_kept() -> None:
+    log = "old line\n" * 500_000 + "##[error]the real failure\n"
+    part = failing_part(log)
+    assert "the real failure" in part and len(part) < 400_000

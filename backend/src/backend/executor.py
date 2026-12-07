@@ -785,7 +785,16 @@ class Executor:
                 "SELECT runbook_id, signature, proposal FROM proposals WHERE id = %s",
                 (approved.proposal_id,),
             ).fetchone()
+            resolved = connection.execute(
+                "SELECT 1 FROM incidents WHERE id = %s AND status = 'resolved'",
+                (incident,),
+            ).fetchone()
         assert row is not None and self._memories is not None
+        # Checked here too, not only by the caller (rule 6): only an approved fix
+        # whose CI is green may become a memory
+        if resolved is None or approved.problems:
+            self._step(incident, "memory.skipped", code="not_resolved")
+            return
         # Without the failure's signature a memory could never be found again
         if not (row["signature"] or "").strip():
             self._step(incident, "memory.skipped", code="no_signature")

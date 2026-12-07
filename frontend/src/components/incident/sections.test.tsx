@@ -136,6 +136,24 @@ describe("Decision (expired or declined)", () => {
     expect(screen.queryByRole("button", { name: "Approve This Change" })).toBeNull();
   });
 
+  it("offers Run Again after a failed agent run only if nothing was executed", () => {
+    const failed = render(
+      <Decision incidentId={DETAIL.id} incidentStatus="failed" proposal={undefined} role="investigator" />,
+    );
+    expect(screen.getByRole("button", { name: "Run Again" })).toBeInTheDocument();
+    failed.unmount();
+    const ran = render(
+      <Decision
+        incidentId={DETAIL.id}
+        incidentStatus="failed"
+        proposal={undefined}
+        role="investigator"
+        executed
+      />,
+    );
+    expect(ran.container).toBeEmptyDOMElement();
+  });
+
   it("flips to Expired when the window ends while the page is open", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-05T06:06:00Z"));
