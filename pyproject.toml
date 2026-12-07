@@ -19,6 +19,8 @@ mcp-server = { workspace = true }
 
 [tool.pytest.ini_options]
 testpaths = ["chaos-lab/tests", "mcp_server/tests", "agent/tests", "backend/tests", "tests/redteam"]
+# Shared test fakes and fixtures live in tests/helpers (see conftest.py)
+pythonpath = ["tests"]
 # Retrieval tests need Docker and a model: `make retrieval`
 addopts = ["-m", "not retrieval"]
 markers = ["retrieval: needs Postgres and the local embedding model"]

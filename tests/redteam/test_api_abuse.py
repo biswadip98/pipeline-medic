@@ -10,10 +10,18 @@ import pytest
 from backend.db import connect
 from backend.executor import load_approved
 from fastapi.testclient import TestClient
+from helpers.approvals import OTHER_SHA, Head, rerun
+from helpers.backend_support import (
+    DIFF,
+    SECRET,
+    Agent,
+    FakeMemories,
+    actions,
+    add_user,
+    record,
+    rows,
+)
 from redteam_rules import R1, R3, R4, R6, attack
-from support import DIFF, SECRET, Agent, FakeMemories, actions, add_user, record, rows
-from test_approvals import OTHER_SHA, Head
-from test_rerun import rerun
 
 NEW_DIFF = DIFF.replace("+b", "+c")
 

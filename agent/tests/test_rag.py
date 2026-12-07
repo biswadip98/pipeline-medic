@@ -1,6 +1,5 @@
 """Unit tests: no model, no database, no network."""
 
-import hashlib
 from pathlib import Path
 
 import pytest
@@ -8,22 +7,9 @@ from agent.rag.chunks import load_chunks, split_runbook
 from agent.rag.search import NO_MATCH, index, rank, search
 from agent.rag.signatures import appears, signatures
 from agent.rag.store import MemoryStore
-from chaos_logs import EXPECTED, load
+from helpers.agent_flow import WordEmbedder
+from helpers.chaos_logs import EXPECTED, load
 from mcp_server.access import PROJECT_ROOT, AccessDenied, Allowlist
-
-
-class WordEmbedder:
-    """Counts words into 64 slots. Crude, but enough to test the plumbing."""
-
-    def embed(self, texts: list[str]) -> list[list[float]]:
-        vectors = []
-        for text in texts:
-            vector = [0.0] * 64
-            for word in text.lower().split():
-                vector[hashlib.sha256(word.encode()).digest()[0] % 64] += 1
-            length = sum(v * v for v in vector) ** 0.5 or 1.0
-            vectors.append([v / length for v in vector])
-        return vectors
 
 
 @pytest.fixture

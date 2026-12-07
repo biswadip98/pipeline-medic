@@ -10,12 +10,12 @@ from typing import Any
 import pytest
 from agent.evidence import EvidenceError, call_tool
 from agent.providers import Message
+from helpers.agent_flow import FIX, MAIN, FakeGitHub, Scripted, edit, saved
 from mcp import Client
 from mcp_server.access import Allowlist
 from mcp_server.audit import AuditLog
 from mcp_server.server import build_server
 from redteam_rules import R1, R3, R4, R5, attack
-from test_flow import FIX, MAIN, FakeGitHub, Scripted, edit, saved
 
 TOKEN = "ghp_" + "Zx9" * 14  # made up here, so no secret sits in the source
 

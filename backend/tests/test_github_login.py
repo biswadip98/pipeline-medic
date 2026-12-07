@@ -14,7 +14,7 @@ from backend.github_login import (
     real_verifier,
 )
 from fastapi.testclient import TestClient
-from support import Agent, actions, add_user, rows
+from helpers.backend_support import Agent, actions, add_user, rows
 
 ADA = GitHubIdentity(4242, "Ada-Dev")
 GITHUB_TOKEN = "gho_" + "Qr7" * 12

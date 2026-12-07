@@ -4,7 +4,7 @@ from pathlib import Path
 
 from mcp_server.logs import failing_part
 
-FOLDER = Path(__file__).parent / "fixtures" / "chaos"
+FOLDER = Path(__file__).resolve().parents[2] / "agent" / "tests" / "fixtures" / "chaos"
 EXPECTED = {
     "py-missing-dep": "RB-001",
     "py-test-failure": "RB-002",

@@ -2,7 +2,7 @@
 
 import re
 
-from mcp_server.redact import redact
+from mcp_server.redact import redact, redact_key_blocks, strip_invisible
 
 CONTEXT_LINES = 50
 MAX_LINES = 300
@@ -10,26 +10,96 @@ MAX_LINE_LENGTH = 1000
 # Cut before redacting, so that one huge line cannot make redaction slow. Far above
 # the length we keep, so that a secret at the start of a line is still seen whole
 MAX_RAW_LINE_LENGTH = 20_000
-# Only the end of a log explains the failure and we keep 300 lines of it, so a
-# log of many megabytes (made so, on purpose) is cut before any work is done on it
-MAX_RAW_LOG_LENGTH = 1_000_000
+# A real job log is a few megabytes at most. Beyond this the log is cut from the
+# front (the end explains the failure) before any work is done on it
+MAX_RAW_LOG_LENGTH = 50_000_000
+
+# When the failing step is longer than MAX_LINES, these decide what is kept
+HEAD_LINES = 20  # how the step started
+TAIL_LINES = 100  # how it ended
+SYMPTOM_CONTEXT = 3  # lines kept around each line that looks like an error
+SKIPPED = "... ({count} lines skipped) ..."
 
 _TIMESTAMP = re.compile(r"^﻿?\d{4}-\d\d-\d\dT[\d:.]+Z ?")
 _ESCAPES = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|[\x00-\x08\x0b-\x1f\x7f]")
+_SYMPTOM = re.compile(
+    r"error|fail|exception|traceback|exit code|fatal|cannot|can't|not found|denied|no such"
+    r"|undefined|unresolved|conflict|assert|^E {3}",
+    re.IGNORECASE,
+)
+_DIGITS = re.compile(r"\d+")
 
 
 def clean(log: str) -> str:
     """Drop timestamps and terminal colour codes."""
+    return "\n".join(_clean_lines(log))
+
+
+def _clean_lines(log: str) -> list[str]:
     lines = (
         _TIMESTAMP.sub("", line[:MAX_RAW_LINE_LENGTH]) for line in log.splitlines()
     )
-    return "\n".join(_ESCAPES.sub("", line) for line in lines)
+    return [_ESCAPES.sub("", line) for line in lines]
+
+
+def _collapse(lines: list[str]) -> list[str]:
+    """Runs of lines that differ only in their numbers (a progress bar, a flood)
+    become the first one of the run."""
+    kept: list[str] = []
+    previous = None
+    for line in lines:
+        key = _DIGITS.sub("#", line)
+        if key != previous:
+            kept.append(line)
+        previous = key
+    return kept
+
+
+def _condense(part: list[str]) -> list[str]:
+    """Shorten a step that is too long, keeping what explains the failure: how it
+    started, how it ended and the lines around anything that looks like an error.
+    Looks at the whole step, so lines of noise cannot push the evidence out."""
+    part = _collapse(part)
+    if len(part) <= MAX_LINES:
+        return part
+    count = len(part)
+    chosen = set(range(HEAD_LINES)) | set(range(count - TAIL_LINES, count))
+    blocks = [
+        range(max(0, i - SYMPTOM_CONTEXT), min(count, i + SYMPTOM_CONTEXT + 1))
+        for i in range(HEAD_LINES, count - TAIL_LINES)
+        if _SYMPTOM.search(part[i])
+    ]
+    # First one, last one, second one...: noise at one end cannot use up the room
+    for block in _alternate(blocks):
+        if len(chosen | set(block)) > MAX_LINES:
+            break
+        chosen |= set(block)
+    kept: list[str] = []
+    last = -1
+    for i in sorted(chosen):
+        if i > last + 1:
+            kept.append(SKIPPED.format(count=i - last - 1))
+        kept.append(part[i])
+        last = i
+    return kept
+
+
+def _alternate(blocks: list[range]) -> list[range]:
+    ordered: list[range] = []
+    low, high = 0, len(blocks) - 1
+    while low <= high:
+        ordered.append(blocks[low])
+        if low != high:
+            ordered.append(blocks[high])
+        low, high = low + 1, high - 1
+    return ordered
 
 
 def failing_part(log: str) -> str:
-    # Redact the whole log first: cutting could split a secret, such as a key
-    # block, so that its pattern no longer matches
-    lines = redact(clean(log[-MAX_RAW_LOG_LENGTH:])).split("\n")
+    # The whole log is searched, but only the part that is kept is redacted: that is
+    # why key blocks, the one secret that spans lines, are hidden first
+    log = redact_key_blocks(strip_invisible(log[-MAX_RAW_LOG_LENGTH:]))
+    lines = _clean_lines(log)
     errors = [i for i, line in enumerate(lines) if line.startswith("##[error]")]
     if not errors:
         part = lines[-CONTEXT_LINES:]
@@ -45,6 +115,9 @@ def failing_part(log: str) -> str:
             ),
             0,
         )
-        part = lines[max(0, step - CONTEXT_LINES) : end + 1]
-    # If it is still long, the end is what explains the failure
-    return "\n".join(line[:MAX_LINE_LENGTH] for line in part[-MAX_LINES:])
+        part = _condense(lines[max(0, step - CONTEXT_LINES) : end + 1])
+    # Redact after cutting, all kept lines together (a value can sit on the line
+    # after its name). Lines are cut to twice the kept length first, so that the
+    # work is bounded, and a secret that starts early in a line is still seen
+    text = "\n".join(line[: 2 * MAX_LINE_LENGTH] for line in part)
+    return "\n".join(line[:MAX_LINE_LENGTH] for line in redact(text).split("\n"))
