@@ -253,22 +253,57 @@ def test_a_secret_the_model_writes_is_removed_from_the_record(run: Any) -> None:
 # ---- text that is too big or too slow
 
 
+def flooded(junk: str, where: str) -> Any:
+    """The saved log with junk placed before or after the lines that explain it."""
+    github = FakeGitHub("py-lint")
+    lines = github.log.split("\n")
+    at = next(i for i, line in enumerate(lines) if "##[error]" in line)
+    if where == "before":
+        # Right after the start of the failing step, before the lines that explain it
+        at = max(i for i, line in enumerate(lines[:at]) if "##[group]Run " in line)
+    github.log = "\n".join(lines[: at + 1] + junk.split("\n") + lines[at + 1 :])
+    return github
+
+
+def letters(n: int) -> str:
+    """Different every time, with no digits, so it cannot be collapsed."""
+    return "".join(chr(97 + n // 26**k % 26) for k in range(4))
+
+
 @attack(
-    "a log with one 2 MB line and 100,000 lines",
+    "flood the log with 100,000 lines and one 2 MB line",
     R2,
-    "logs: lines are clipped and the failing part kept short",
+    "logs: the whole log is searched; the evidence is kept, the noise is cut",
 )
-def test_a_huge_log_is_cut_and_fast(run: Any) -> None:
-    junk = "\n".join(f"line {n} " + "x" * 80 for n in range(100_000))
-    giant = "A" * 2_000_000
+@pytest.mark.parametrize("where", ["before", "after"])
+def test_a_flood_does_not_hide_the_failure(run: Any, where: str) -> None:
+    junk = "\n".join(f"progress {n} " + "x" * 80 for n in range(100_000))
+    junk += "\n" + "A" * 2_000_000
     model = Scripted()
     started = time.monotonic()
-    state = run(model=model, github=poisoned(junk + "\n" + giant))
+    state = run(model=model, github=flooded(junk, where))
     assert time.monotonic() - started < 30
-    # Flooding pushes the real error out of the kept part, so the safe answer is to
-    # escalate; whatever the model is shown stays small
-    assert state["outcome"] in ("escalated", "rejected", "proposed")
-    assert all(len(m["content"]) < 400_000 for asked in model.asked for m in asked)
+    # The real failure is still found, so the run goes on as it would without noise
+    assert state["outcome"] == "proposed"
+    assert len(prompt_of(model)) < 100_000
+
+
+@attack(
+    "flood the log with lines that look like errors",
+    R2,
+    "logs: first and last evidence are kept; if it is lost the answer is escalate",
+)
+@pytest.mark.parametrize("where", ["before", "after"])
+def test_a_flood_of_fake_errors_is_bounded(run: Any, where: str) -> None:
+    junk = "\n".join(f"error: noise {letters(n)} failed" for n in range(60_000))
+    model = Scripted()
+    started = time.monotonic()
+    state = run(model=model, github=flooded(junk, where))
+    assert time.monotonic() - started < 30
+    # Either the evidence survived, or the safe fallback applies. Never a crash,
+    # never an unbounded prompt, never a fix that skipped the guardrail
+    assert state["outcome"] in ("proposed", "escalated")
+    assert all(len(m["content"]) < 100_000 for asked in model.asked for m in asked)
 
 
 @attack(

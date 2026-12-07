@@ -92,8 +92,18 @@ def _assignment(match: re.Match[str]) -> str:
     return f"{label}{quote}{MASK}{quote}"
 
 
+def strip_invisible(text: str) -> str:
+    return _INVISIBLE.sub("", text)
+
+
+def redact_key_blocks(text: str) -> str:
+    """Only the private key blocks, which span lines. Cheap enough to run on a whole
+    log, so that cutting the log afterwards cannot split one."""
+    return _SHAPES[0].sub(MASK, text)
+
+
 def redact(text: str) -> str:
-    text = _INVISIBLE.sub("", text)
+    text = strip_invisible(text)
     for shape in _SHAPES:
         text = shape.sub(MASK, text)
     for labelled in _LABELLED:
