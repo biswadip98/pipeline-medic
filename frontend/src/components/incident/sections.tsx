@@ -1,4 +1,5 @@
 import { DecisionPanel } from "@/components/decision-panel";
+import { AuditEntries } from "@/components/audit-entries";
 import { DiffView } from "@/components/diff-view";
 import { ExpiryGate } from "@/components/expiry-gate";
 import { RerunButton } from "@/components/rerun-button";
@@ -421,41 +422,10 @@ export function ExecutionPanel({ execution }: { execution: Execution | null }) {
   );
 }
 
-// details are small key/value facts; they are shown as text, cut short
-function summarise(details: Record<string, unknown>): string {
-  const text = Object.entries(details)
-    .map(([key, value]) => `${key}: ${typeof value === "string" ? value : JSON.stringify(value)}`)
-    .join(", ");
-  return text.length > 240 ? `${text.slice(0, 240)}…` : text;
-}
-
 export function AuditTimeline({ entries }: { entries: AuditEntry[] }) {
   return (
     <Section title="Audit Timeline" description="Every action on this incident, oldest first.">
-      {entries.length === 0 ? (
-        EMPTY
-      ) : (
-        <ol className="space-y-3 border-l pl-4">
-          {entries.map((entry) => (
-            <li key={entry.id} className="text-sm">
-              <div className="flex flex-wrap items-baseline gap-x-2">
-                <span className="font-medium" translate="no">
-                  {entry.action}
-                </span>
-                <span className="text-muted-foreground" translate="no">
-                  by {entry.actor}
-                </span>
-                <span className="text-xs text-muted-foreground tabular-nums"><LocalTime iso={entry.time} /></span>
-              </div>
-              {Object.keys(entry.details).length > 0 ? (
-                <p className="break-words font-mono text-xs text-muted-foreground" translate="no">
-                  {summarise(entry.details)}
-                </p>
-              ) : null}
-            </li>
-          ))}
-        </ol>
-      )}
+      {entries.length === 0 ? EMPTY : <AuditEntries entries={entries} />}
     </Section>
   );
 }
