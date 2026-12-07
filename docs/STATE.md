@@ -3,8 +3,6 @@
 **Current milestone:** M6 Security tests + evals in CI
 
 ## First steps
-- List the security rules in `CLAUDE.md` and write one failing-on-purpose test per rule (no apply tool for the model, secrets redacted, `fix/*` only, no runbook match escalates, mem0 only after green CI)
-- Try prompt injection through logs, files and PR text, and check the agent treats them as data
 - Build a small eval set from the 10 chaos PRs (`docs/agent-results.md`) with expected outcomes, and score runbook choice and escalations
 - Run the security tests and evals in CI, and fail the build on a drop
 
@@ -76,6 +74,10 @@
 - M5-4b (D43) Run Again also shows for a `failed` incident when nothing was executed. Re-runs keep counting toward the call cap (intended)
 - M5-5 Audit timeline hides the "someone looked" rows (`incident.viewed`, `incident.audit_viewed`, `incident.events_opened`) by default; "Show All" brings them back. They stay in the audit log. Demo with real timestamps: `docs/m5-demo.md`
 - M5 Execution + verification: PR, merge, re-run CI, audit log, mem0 writes on green. Shown end to end in `docs/m5-demo.md`: PR #19 approved to resolved in 78 s with memory written; PR #20 recalled it (score 0.43)
+
+- M6-1 Red-team suite (D44, `tests/redteam/`, 104 attacks, all blocked): a compromised model (workflows, files outside `services/`, lockfiles, other runbook, huge or secret-carrying diffs, path traversal, a fix on `NO_MATCH`, extra action fields), hostile logs/files/PR text (injection, fake runbooks, hidden Unicode, huge logs, fake secrets) and API abuse (own incident, replayed hash, changed commit, wrong role, memory poisoning). Prints a table of attack, rule and result
+  - Found and fixed: secrets hidden by invisible characters reached the model; redaction was slow on one very long line (38 s for 40,000 characters)
+  - The memory write now checks the incident is `resolved` by itself
 
 ## Next
 - M7 Observability (Phoenix traces, token/cost panel)

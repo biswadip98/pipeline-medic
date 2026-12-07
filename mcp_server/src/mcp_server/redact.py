@@ -8,8 +8,18 @@ import re
 
 MASK = "[REDACTED]"
 
+# Characters that show nothing but can split a secret so that no pattern matches it
+# (zero-width, bidi controls, BOM, soft hyphen, "tag" characters). They are removed
+# first, so the model never sees them either: they are also a way to hide instructions.
+_INVISIBLE = re.compile(
+    "[\u00ad\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\U000e0000-\U000e007f]"
+)
+# A name longer than this is not a name. The limit also keeps matching linear: an
+# unbounded lazy prefix made one long line cost time with the square of its length.
+_MAX_NAME_PREFIX = 80
+
 _NAME = (
-    r"[\w.-]*?(?:password|passwd|passphrase|secret|token|credential|api[_-]?key"
+    rf"[\w.-]{{0,{_MAX_NAME_PREFIX}}}?(?:password|passwd|passphrase|secret|token|credential|api[_-]?key"
     r"|access[_-]?key|private[_-]?key|account[_-]?key|connection[_-]?string"
     r"|database[_-]?url|_key"
     # Short enough to turn up inside checksums, so it must stand alone
@@ -83,6 +93,7 @@ def _assignment(match: re.Match[str]) -> str:
 
 
 def redact(text: str) -> str:
+    text = _INVISIBLE.sub("", text)
     for shape in _SHAPES:
         text = shape.sub(MASK, text)
     for labelled in _LABELLED:
