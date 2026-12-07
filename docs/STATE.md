@@ -1,6 +1,6 @@
 # State
 
-**Current milestone:** M6 Security tests + evals in CI
+**Current milestone:** M7 Observability (M6 done)
 
 ## First steps
 - Build a small eval set from the 10 chaos PRs (`docs/agent-results.md`) with expected outcomes, and score runbook choice and escalations
@@ -85,6 +85,12 @@
 - M6-4 Evals (D48, D49, `evals/`): 10 chaos cases with saved logs, code snapshots and an answer key the agent cannot read; `make eval` (offline replay, in CI, fails below `evals/baseline.json`) and `make eval-live` (real Groq calls, manual only, re-records); scorecards in `evals/results/`
   - Scores (offline, `qwen/qwen3.8-27b`): runbook top-1 10/10, escalation 10/10, guardrail 7/7, fix correctness 6/7 (`py-lint` leaves a blank line, so `ruff format --check` fails). See `evals/results/`
   - Found and fixed a real bug on the way: the executor's npm lockfile step always failed (D49)
+
+- M6-5 `SECURITY.md`: threat model mapped to the OWASP Top 10 for LLM Applications 2026, with the control (file + test) and known gaps for each risk, and the four bugs found on the way (two red-team holes, the torn read, the npm lockfile bug). Its LLM08 section is my reading of a title only (the official description could not be read): re-check it
+- M6 Security tests + evals in CI: red team (M6-1), log search (M6-2), scanners (M6-3), evals (M6-4), threat model (M6-5)
+
+## Backlog
+- Pre-flight check: test a proposed fix in a sandbox before showing it to the approver; never auto-format after approval (hash binding)
 
 ## Next
 - M7 Observability (Phoenix traces, token/cost panel)
