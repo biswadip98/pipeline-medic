@@ -83,6 +83,7 @@ export default async function IncidentPage({
         incidentStatus={incident.status}
         proposal={proposal}
         role={me.role}
+        executed={incident.execution !== null}
       />
       <Approvals decisions={incident.decisions} />
       <ExecutionPanel execution={incident.execution} />
