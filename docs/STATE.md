@@ -79,6 +79,8 @@
   - Found and fixed: secrets hidden by invisible characters reached the model; redaction was slow on one very long line (38 s for 40,000 characters)
   - The memory write now checks the incident is `resolved` by itself
 - M6-2 (D45) Log cutting searches the whole log for the failure before cutting, so noise cannot push the evidence out (new tests in `mcp_server/tests/test_logs.py` and the red-team flood attacks); shared test fakes and fixtures are in `tests/helpers/`, used by the agent, backend and red-team tests
+- M6-3 Security scanners in CI (D46): gitleaks (history), pip-audit, npm audit, semgrep, trivy (repo and compose images), actions pinned to SHAs, Dependabot, SARIF to code scanning. No findings in our code; the database image moved to `0.8.7-pg17` (digest-pinned) and 33 upstream-only findings are accepted until 2027-03-07 in `.trivyignore.yaml`
+  - Known flaky test: `backend/tests/test_events.py::test_changes_made_while_streaming_arrive_live` failed once in CI (an extra `proposed` state) and passed on a re-run
 
 ## Next
 - M7 Observability (Phoenix traces, token/cost panel)

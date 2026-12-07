@@ -1,0 +1,175 @@
+# Security scanners (M6-2). Each one fails the build on high or critical findings.
+# Results that can be shown in GitHub's "Code scanning" tab are uploaded as SARIF.
+# What each scanner can and cannot do is written down in docs/DECISIONS.md (D46).
+name: security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # New vulnerabilities are published every day, also for code that did not change
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Secrets in the whole git history, not only in the latest commit
+  gitleaks:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # gitleaks has no severity levels: any finding fails. The image is pinned by digest
+      - name: Scan the history
+        run: >
+          docker run --rm -v "$GITHUB_WORKSPACE:/repo"
+          -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo
+          ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git /repo --redact --no-banner --exit-code 1
+          --report-format sarif --report-path /repo/gitleaks.sarif
+      - name: Upload to code scanning
+        if: ${{ !cancelled() && github.actor != 'dependabot[bot]' && hashFiles('gitleaks.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: gitleaks.sarif
+          category: gitleaks
+
+  # Known vulnerabilities in Python packages, from the lockfile (what really gets installed)
+  pip-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # The advisory database gives no severity, so any known vulnerability fails.
+      # pip-audit cannot write SARIF; a failure shows in this job instead
+      - name: Audit the locked packages
+        run: |
+          uv export --frozen --no-hashes --all-packages --no-emit-workspace -o requirements.txt
+          uvx --from pip-audit==2.10.1 pip-audit -r requirements.txt --no-deps --disable-pip --strict
+
+  # Known vulnerabilities in the dashboard's packages
+  npm-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # Reads package-lock.json only; nothing is installed or run. No SARIF output
+      - name: Audit
+        working-directory: frontend
+        run: npm audit --audit-level=high
+
+  # Risky code patterns in Python and TypeScript. ERROR is semgrep's high severity.
+  # Test folders are skipped: they hold attack strings on purpose (tests/redteam)
+  semgrep:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # The rule packs come from semgrep's registry and change over time; the
+      # semgrep version is pinned, the rules are not
+      - name: Scan
+        run: >
+          uvx --from semgrep==1.157.0 semgrep scan
+          --config p/python --config p/typescript --config p/security-audit
+          --severity ERROR --error --metrics=off --quiet
+          --sarif --output semgrep.sarif
+      - name: Upload to code scanning
+        if: ${{ !cancelled() && github.actor != 'dependabot[bot]' && hashFiles('semgrep.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
+
+  # The repository: dependencies in lockfiles, secrets and misconfiguration
+  trivy-repo:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan the repository
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          severity: HIGH,CRITICAL
+          limit-severities-for-sarif: true
+          exit-code: 1
+          format: sarif
+          output: trivy-repo.sarif
+      - name: Upload to code scanning
+        if: ${{ !cancelled() && github.actor != 'dependabot[bot]' && hashFiles('trivy-repo.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: trivy-repo.sarif
+          category: trivy-repo
+
+  # Every image that docker-compose.yml uses. A new service or image is scanned
+  # without changing this file
+  images:
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: list
+        run: echo "list=$(docker compose config --images | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
+
+  trivy-image:
+    needs: images
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJson(needs.images.outputs.list) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Findings with no fix yet are not blocking (nobody can act on them); the
+      # accepted ones that do have a fix are in .trivyignore.yaml, each with an end date
+      - name: Scan ${{ matrix.image }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ matrix.image }}
+          severity: HIGH,CRITICAL
+          limit-severities-for-sarif: true
+          ignore-unfixed: true
+          trivyignores: .trivyignore.yaml
+          exit-code: 1
+          format: sarif
+          output: trivy-image.sarif
+      - name: Upload to code scanning
+        if: ${{ !cancelled() && github.actor != 'dependabot[bot]' && hashFiles('trivy-image.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: trivy-image.sarif
+          category: trivy-image-${{ strategy.job-index }}

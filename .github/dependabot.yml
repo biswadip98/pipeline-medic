@@ -1,0 +1,30 @@
+# Proposes updates for everything we depend on, so that fixes for known problems
+# arrive as pull requests that CI checks. Weekly, and grouped to keep the noise low.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      python:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    groups:
+      frontend:
+        patterns: ["*"]
+  # The image in docker-compose.yml (the digest and the tag)
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
