@@ -54,3 +54,9 @@ def test_a_key_block_inside_the_cut_part_is_still_hidden() -> None:
 def test_a_value_on_the_line_after_its_name_is_hidden() -> None:
     part = failing_part(log("password:", "  hunter2hunter2", "error: failed"))
     assert "hunter2hunter2" not in part
+
+
+def test_an_exit_code_line_far_from_the_end_is_kept() -> None:
+    noise = [f"progress {n} ok" for n in range(50_000)]
+    part = failing_part(log("step exited with exit code 3", *noise))
+    assert "exit code 3" in part

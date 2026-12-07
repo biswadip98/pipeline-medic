@@ -23,7 +23,7 @@ SKIPPED = "... ({count} lines skipped) ..."
 _TIMESTAMP = re.compile(r"^﻿?\d{4}-\d\d-\d\dT[\d:.]+Z ?")
 _ESCAPES = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|[\x00-\x08\x0b-\x1f\x7f]")
 _SYMPTOM = re.compile(
-    r"error|fail|exception|traceback|fatal|cannot|can't|not found|denied|no such"
+    r"error|fail|exception|traceback|exit code|fatal|cannot|can't|not found|denied|no such"
     r"|undefined|unresolved|conflict|assert|^E {3}",
     re.IGNORECASE,
 )
