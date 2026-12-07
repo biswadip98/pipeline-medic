@@ -1,10 +1,13 @@
 # State
 
-**Current milestone:** M7 Observability (M6 done)
+**Current milestone:** M7 Observability (Phoenix traces, token/cost panel)
 
 ## First steps
-- Build a small eval set from the 10 chaos PRs (`docs/agent-results.md`) with expected outcomes, and score runbook choice and escalations
-- Run the security tests and evals in CI, and fail the build on a drop
+- Run Phoenix locally (a container in `docker-compose.yml`, image pinned by digest) and send it traces from one `medic diagnose` run
+- Trace each agent step (collect, search, propose, guard) with its duration; keep prompts and logs redacted before they leave the process (R2) and check no secret reaches a trace
+- Record tokens and cost per model call next to the call ledger (`agent/src/agent/budget.py`)
+- Show tokens and cost per incident in the dashboard
+- Decide, with a test, what the traces may hold (D-number) and add Phoenix to the security scans
 
 ## Done
 - M0 Setup + memory system
@@ -86,14 +89,13 @@
   - Scores (offline, `qwen/qwen3.8-27b`): runbook top-1 10/10, escalation 10/10, guardrail 7/7, fix correctness 6/7 (`py-lint` leaves a blank line, so `ruff format --check` fails). See `evals/results/`
   - Found and fixed a real bug on the way: the executor's npm lockfile step always failed (D49)
 
-- M6-5 `SECURITY.md`: threat model mapped to the OWASP Top 10 for LLM Applications 2026, with the control (file + test) and known gaps for each risk, and the four bugs found on the way (two red-team holes, the torn read, the npm lockfile bug). Its LLM08 section is my reading of a title only (the official description could not be read): re-check it
+- M6-5 `SECURITY.md`: threat model mapped to the OWASP Top 10 for LLM Applications 2026, with the control (file + test) and known gaps for each risk, and the four bugs found on the way (two red-team holes, the torn read, the npm lockfile bug). LLM08 (Hidden Context Exposure) confirmed by the maintainer as the widened System Prompt Leakage; a second section maps the OWASP Top 10 for Agentic Applications (ASI01 to ASI10, titles only read). Gap noted: no test yet scans runbooks and the system prompt for secrets
 - M6 Security tests + evals in CI: red team (M6-1), log search (M6-2), scanners (M6-3), evals (M6-4), threat model (M6-5)
 
 ## Backlog
 - Pre-flight check: test a proposed fix in a sandbox before showing it to the approver; never auto-format after approval (hash binding)
 
 ## Next
-- M7 Observability (Phoenix traces, token/cost panel)
 - M8 Terraform + AWS AgentCore demo, then destroy
 - M9 Showcase: README, diagram, demo video
 - v2 Kubernetes failures skill pack

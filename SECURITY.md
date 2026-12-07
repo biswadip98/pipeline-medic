@@ -37,10 +37,9 @@ and a compromised host. See "Known gaps".
 
 Version: **2026**, released 4 August 2026 (the project's
 [README](https://raw.githubusercontent.com/GenAI-Security-Project/GenAI-LLM-Top10/main/README.md)
-says "Current release: 2026"). The list and titles below come from that README. I
-could not read the official page's descriptions of each risk, so how a risk applies
-to us is my reading of its title, and I flag the one title that is new to me
-(LLM08). Paths are from the repository root; each test is a pytest function.
+says "Current release: 2026"). The list and titles below come from that README; how
+each risk applies to us is our own analysis. Paths are from the repository root; each
+test is a pytest function.
 
 ### LLM01 Prompt Injection
 
@@ -216,20 +215,29 @@ run.
 
 ### LLM08 Hidden Context Exposure
 
-I could not read the official description of this 2026 entry (it is not in the 2025
-list, which had "System Prompt Leakage" at that position). I read it as: context the
-user was not meant to see leaking through the model.
+This 2026 entry is LLM07:2025 System Prompt Leakage, renamed and widened to any
+hidden operational context, not only the system prompt.
 
-**How it applies to us.** The system prompt holds no secret; it is public in this
-repository, and so are the runbooks. What is hidden and matters is the eval answer
-key, memory contents, and secrets in logs.
+**How it applies.** Our rule is to assume the agent's prompt, the runbooks and the
+memory can be revealed, so **none of them may hold a secret**. The system prompt and
+runbooks are public in this repository. What is hidden and matters is the eval answer
+key, memory contents, and secrets in logs and files.
 
-**Controls.** The answer key is not on the allowlist, a `shoplite` folder inside the
-repo is refused, and a canary placed in `case.json` never reaches the prompt
-(`evals/tests/test_allowlist.py`). Secrets: see LLM02. Memory: see LLM05.
+**Controls.**
+- The system prompt (`agent/src/agent/propose.py`) and runbooks hold no secret; the
+  key-like material we have is read from environment variables and kept out of the
+  repository (`.env.example` lists names only; gitleaks scans the history in CI).
+- Everything that enters the prompt from outside is redacted first (LLM02), including
+  recalled memory (`agent/tests/test_memory.py` `test_recalled_text_is_redacted_and_cut`;
+  `agent/tests/test_flow.py` `test_secrets_in_a_recalled_memory_never_reach_the_prompt_or_the_log`).
+- The answer key is not on the allowlist, a `shoplite` folder inside the repo is
+  refused, and a canary placed in `case.json` never reaches the prompt
+  (`evals/tests/test_allowlist.py`).
 
-**Known gap.** If the real meaning of this entry is wider than my reading, this
-section is incomplete. Re-check it against the official text.
+**Known gap.** Nothing stops the model from repeating its prompt in a reply. That is
+accepted because the prompt holds nothing secret; if a secret is ever put in a
+runbook or in memory, this rule is broken and no test would notice. A test that scans
+`runbooks/` and the system prompt for secret patterns is not written yet.
 
 ### LLM09 Vector and Embedding Weaknesses
 
@@ -292,6 +300,30 @@ for real against GitHub.
 
 **Known gaps.** The guardrail checks form, not behaviour (LLM07). A diff inside the
 allowed files can still add harmful code that looks plausible.
+
+## OWASP Top 10 for Agentic Applications (2026)
+
+A second list, for autonomous agent systems, numbered ASI01 to ASI10. The titles
+below come from the
+[list page](https://genai.owasp.org/top-10-for-agentic-applications-2026/); the
+[resource page](https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/)
+dates it 9 December 2025. I read titles and teasers only, not the full entry pages,
+so each risk is mapped from its title and the teaser. The controls are the ones
+already described above; this table says where they apply. Most entries are covered in
+detail in the LLM section named in the last column.
+
+| Risk | How it applies to us | Control (file, test) | Known gap |
+|---|---|---|---|
+| ASI01 Agent Goal Hijack | A log, file or PR text tries to change what the agent does | Input is data, the runbook is chosen in code, and the model cannot act (see LLM01). `tests/redteam/test_malicious_input.py` `test_an_obeyed_injection_is_still_blocked` | A hijack can still shape a fix inside the guardrail (LLM01) |
+| ASI02 Tool Misuse and Exploitation | The model uses its tools to reach more than it should | Three read-only tools, one GET-only reader, an allowlist of two folders and one repository (LLM03). `mcp_server/tests/test_tools.py` `test_there_are_exactly_these_read_only_tools`, `mcp_server/tests/test_access.py` `test_only_the_shoplite_repository` | A new tool must come with a change to that pinned list; the test makes it visible, not impossible |
+| ASI03 Identity and Privilege Abuse | A user or the agent acts with more rights than it was given | Roles per endpoint, hashed tokens, four-eyes, approval bound to role (`backend/src/backend/approvals.py`). `backend/tests/test_approvals.py` `test_every_endpoint_needs_a_valid_token`, `test_only_an_approver_can_decide`; GitHub App tokens are short-lived and limited to `shoplite` (R4) | A stolen approver token or App private key is out of scope (see below) |
+| ASI04 Agentic Supply Chain Vulnerabilities | Libraries for agents (LangGraph, MCP SDK, mem0), the model provider, and models downloaded at run time | Scanners, pinned actions, reviewed Dependabot PRs, lockfiles (LLM04, D46). The tools are our own code, not third-party servers | The embedding model and the provider's model are trusted by name |
+| ASI05 Unexpected Code Execution | A fix is code, and code runs in several places | The model runs nothing. A diff is applied by `git apply` after checks, never by a shell; lockfile tools run with install scripts off and no credentials (`backend/src/backend/executor.py`, `test_npm_gets_two_different_empty_config_files`); the fix PR then runs real CI on a `fix/*` branch, not on `main` | Approved code runs in shoplite's CI by design. Eval fix checks run model diffs on the eval machine (D48) |
+| ASI06 Memory & Context Poisoning | Planted or wrong past incidents steer later fixes | Memory written only after green CI and by the write itself, recall only after a runbook matched, labelled as a hint (LLM05, D41). `tests/redteam/test_malicious_input.py` `test_a_poisoned_memory_cannot_make_a_fix` | A wrong fix that went green is remembered (LLM05) |
+| ASI07 Insecure Inter-Agent Communication | Not present: one agent, no agent-to-agent calls. The MCP client and server run in one process | Nothing to defend today | Becomes real if the agent is split or run on AgentCore Runtime (M8): messages between parts would need identity and integrity, and this entry must be redone then |
+| ASI08 Cascading Failures | One bad step spreads: a wrong answer becomes a PR, a merge, a memory | Every stage fails towards a human: an invalid answer, no runbook, a failed guardrail or a changed commit all become an escalation; a model-call cap per incident and per day; execution stops with a code and is audited; an approved incident cannot be run again (`agent/tests/test_budget.py`; `tests/redteam/test_api_abuse.py` `test_an_approved_incident_cannot_be_run_again`) | The daily cap is shared, so one noisy source can make the agent escalate for everyone (LLM06) |
+| ASI09 Human-Agent Trust Exploitation | The approver trusts a confident agent and clicks approve | The approver approves the exact diff and its hash, not a summary; the reason and confidence are the model's words, redacted; no auto-approve exists; a guardrail pass is never shown as proof of correctness (LLM07) | Automation bias is a human problem. A fix that passes the guardrail but fails CI exists (`py-lint`); the pre-flight sandbox check in the backlog is the planned answer |
+| ASI10 Rogue Agents | The agent, or the model behind it, behaves maliciously or drifts | We design for a compromised model: the whole red-team suite `tests/redteam/test_compromised_model.py` (18 attacks) must be blocked by code, every tool call is audited (`mcp_server/src/mcp_server/audit.py`) and every decision is in the audit log; evals track quality over time (D48) | Drift in a model is only seen when someone runs `make eval-live` |
 
 ## Other known gaps
 
