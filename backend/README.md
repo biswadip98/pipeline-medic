@@ -19,6 +19,7 @@ the agent, so `LLM_PROVIDER=mock` means no model is asked.
 | `GET /incidents/{id}` | any role. The incident, its proposals and decisions |
 | `POST /incidents/{id}/approve` `{"proposal_id", "proposal_hash"}` | approver only (see below) |
 | `POST /incidents/{id}/reject` `{"reason"}` | approver only. Rejects the incident's newest proposal |
+| `POST /incidents/{id}/rerun` | investigator or above. Runs the agent again on the same incident (D42) |
 
 ## Users and tokens
 
@@ -44,11 +45,20 @@ approval is refused (`409`, with a `code`) unless **all** of this holds:
 
 1. the proposal is `proposed`, not yet decided (`not_proposed`)
 2. the hash is the hash of the stored diff (`hash_mismatch`)
-3. the approver is not the person who started the incident (`403 own_incident`)
+3. the approver is not the person who started the incident, nor who asked for this
+   run (`403 own_incident`)
 4. the proposal is younger than `APPROVAL_TTL_MINUTES`, default 30 (`expired`)
 5. the PR's newest commit, asked of GitHub now through the MCP tool, is still the
    commit the proposal was made for (`pr_changed`; `502 head_unavailable` if GitHub
    cannot be asked, because then nothing is approved)
+
+**Run again (D42).** A proposal whose window ended, or that a person declined, cannot
+come back. `POST /incidents/{id}/rerun` runs the agent again on the same incident at
+the PR's current commit and stores a new proposal, which needs its own approval. It
+is refused (`409 not_rerunnable`) unless the newest proposal is expired, the incident
+is `declined`, or the last run `failed`, and always once an execution exists. The old
+open proposal becomes `superseded`. Two re-runs at once make one (`409 running`).
+Each proposal in `GET /incidents/{id}` carries `expires_at` and `expired`.
 
 Approving a proposal that is already approved returns the same approval (`200`
 instead of `201`). A refused attempt is audited too.

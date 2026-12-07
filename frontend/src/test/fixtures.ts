@@ -52,6 +52,8 @@ export const DETAIL: IncidentDetail = {
       files_read: ["services/orders/config.py"],
       past_incidents: [],
       created_at: "2026-12-05T05:36:30Z",
+      expires_at: "2026-12-05T06:06:30Z",
+      expired: false,
     },
   ],
   decisions: [

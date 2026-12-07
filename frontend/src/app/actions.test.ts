@@ -166,3 +166,40 @@ describe("reportIncident", () => {
     expect(state.error).not.toBeNull();
   });
 });
+
+describe("rerunIncident", () => {
+  it("posts to the incident's rerun address and refreshes the page", async () => {
+    const fetchMock = answer(200, {});
+    const { rerunIncident } = await import("@/app/actions");
+    const state = await rerunIncident(IDLE, form({ incident_id: INCIDENT }));
+    expect(state).toEqual({ error: null, done: true });
+    expect(String(fetchMock.mock.calls[0][0])).toBe(
+      `http://127.0.0.1:8000/incidents/${INCIDENT}/rerun`,
+    );
+    expect(revalidatePath).toHaveBeenCalledWith(`/incidents/${INCIDENT}`);
+  });
+
+  it("refuses an id that is not a UUID without calling the API", async () => {
+    const fetchMock = answer(200, {});
+    const { rerunIncident } = await import("@/app/actions");
+    const state = await rerunIncident(IDLE, form({ incident_id: "../approve" }));
+    expect(state.error).toMatch(/out of date/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("shows the API's refusal in words", async () => {
+    answer(409, { detail: { code: "not_rerunnable", message: "only an expired one can run again" } });
+    const { rerunIncident } = await import("@/app/actions");
+    const state = await rerunIncident(IDLE, form({ incident_id: INCIDENT }));
+    expect(state.error).toBe("Only an expired one can run again.");
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("refreshes the page when the agent failed, since the incident says so", async () => {
+    answer(502, { detail: { incident_id: INCIDENT, status: "failed" } });
+    const { rerunIncident } = await import("@/app/actions");
+    const state = await rerunIncident(IDLE, form({ incident_id: INCIDENT }));
+    expect(state.error).toMatch(/agent failed/);
+    expect(revalidatePath).toHaveBeenCalled();
+  });
+});

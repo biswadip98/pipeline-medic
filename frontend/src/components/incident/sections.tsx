@@ -1,5 +1,7 @@
 import { DecisionPanel } from "@/components/decision-panel";
 import { DiffView } from "@/components/diff-view";
+import { ExpiryGate } from "@/components/expiry-gate";
+import { RerunButton } from "@/components/rerun-button";
 import { StatusBadge, ToneBadge } from "@/components/status-badge";
 import {
   Card,
@@ -20,7 +22,7 @@ import Link from "next/link";
 
 import { LocalTime } from "@/components/local-time";
 import { githubUrl, percent, shortHash } from "@/lib/format";
-import { canDecide } from "@/lib/roles";
+import { canDecide, canRerun } from "@/lib/roles";
 import type {
   AuditEntry,
   Decision,
@@ -193,6 +195,42 @@ export function Guardrail({ proposal }: { proposal: ProposalRecord | undefined }
 
 // Buttons only for approvers, and only while a proposal waits. This is a
 // convenience: the API refuses anyone else and every stale approval itself.
+function Expired({
+  incidentId,
+  expiresAt,
+  role,
+}: {
+  incidentId: string;
+  expiresAt: string | null;
+  role: string;
+}) {
+  return (
+    <div className="space-y-3 text-sm">
+      <p className="tabular-nums">
+        <ToneBadge tone="warning">
+          Expired{expiresAt ? <> at <LocalTime iso={expiresAt} /></> : null}
+        </ToneBadge>
+      </p>
+      <p className="text-muted-foreground">
+        This proposal can no longer be approved. Running the agent again checks the
+        pull request&apos;s current commit and makes a new proposal.
+      </p>
+      <RunAgain incidentId={incidentId} role={role} />
+    </div>
+  );
+}
+
+function RunAgain({ incidentId, role }: { incidentId: string; role: string }) {
+  return canRerun(role) ? (
+    <RerunButton incidentId={incidentId} />
+  ) : (
+    <p className="text-sm text-muted-foreground">
+      An investigator or approver can run it again. Your role (
+      <span translate="no">{role}</span>) cannot.
+    </p>
+  );
+}
+
 export function Decision({
   incidentId,
   incidentStatus,
@@ -204,6 +242,20 @@ export function Decision({
   proposal: ProposalRecord | undefined;
   role: string;
 }) {
+  // A person said no: there is nothing to approve, but the agent can look again
+  if (incidentStatus === "declined" && proposal?.status === "rejected") {
+    return (
+      <Section title="Decision" description="This proposal was declined.">
+        <div className="space-y-3 text-sm">
+          <p className="text-muted-foreground">
+            Running the agent again makes a new proposal for the pull request&apos;s
+            current commit. It needs its own approval.
+          </p>
+          <RunAgain incidentId={incidentId} role={role} />
+        </div>
+      </Section>
+    );
+  }
   if (
     incidentStatus !== "proposed" ||
     !proposal?.proposal ||
@@ -217,18 +269,26 @@ export function Decision({
       title="Decision"
       description="Approving is for exactly the change and hash shown above."
     >
-      {canDecide(role) ? (
-        <DecisionPanel
-          incidentId={incidentId}
-          proposalId={proposal.id}
-          proposalHash={proposal.diff_sha256}
-        />
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          Waiting for an approver. Your role (<span translate="no">{role}</span>) cannot
-          approve or reject.
-        </p>
-      )}
+      <ExpiryGate
+        expiresAt={proposal.expires_at}
+        expired={proposal.expired}
+        expiredView={
+          <Expired incidentId={incidentId} expiresAt={proposal.expires_at} role={role} />
+        }
+      >
+        {canDecide(role) ? (
+          <DecisionPanel
+            incidentId={incidentId}
+            proposalId={proposal.id}
+            proposalHash={proposal.diff_sha256}
+          />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Waiting for an approver. Your role (<span translate="no">{role}</span>) cannot
+            approve or reject.
+          </p>
+        )}
+      </ExpiryGate>
     </Section>
   );
 }

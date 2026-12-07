@@ -3,6 +3,7 @@ can do its work and write its audit rows in one transaction."""
 
 import hashlib
 import secrets
+from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
@@ -143,14 +144,17 @@ def diff_hash(proposal: dict[str, Any] | None) -> str | None:
 
 
 def add_proposal(
-    connection: psycopg.Connection, incident_id: UUID, record: dict[str, Any]
+    connection: psycopg.Connection,
+    incident_id: UUID,
+    record: dict[str, Any],
+    requested_by: UUID | None = None,
 ) -> UUID:
     proposal = record["proposal"]
     row = connection.execute(
         "INSERT INTO proposals (incident_id, outcome, status, reason, runbook_id,"
         " head_sha, proposal, diff_sha256, guardrail_failures, matches, files_read,"
-        " signature, past_incidents)"
-        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
+        " signature, past_incidents, requested_by)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
         (
             incident_id,
             record["outcome"],
@@ -165,6 +169,7 @@ def add_proposal(
             Jsonb(record["files_read"]),
             record.get("signature"),
             Jsonb(record.get("past_incidents", [])),
+            requested_by,
         ),
     ).fetchone()
     assert row is not None
@@ -183,8 +188,12 @@ def list_incidents(
 
 
 def get_incident(
-    connection: psycopg.Connection, incident_id: UUID
+    connection: psycopg.Connection,
+    incident_id: UUID,
+    ttl: timedelta | None = None,
 ) -> dict[str, Any] | None:
+    """The incident with its history. With `ttl`, each proposal also says when its
+    approval window ends and whether it has (database clock, like the approval)."""
     incident = connection.execute(
         f"SELECT {INCIDENT_COLUMNS} FROM incidents i"
         " LEFT JOIN users u ON u.id = i.created_by WHERE i.id = %s",
@@ -193,9 +202,14 @@ def get_incident(
     if incident is None:
         return None
     incident["proposals"] = connection.execute(
-        "SELECT * FROM proposals WHERE incident_id = %s ORDER BY created_at, id",
-        (incident_id,),
+        "SELECT *, created_at + %(ttl)s AS expires_at,"
+        " (status = 'proposed' AND now() - created_at > %(ttl)s) AS expired"
+        " FROM proposals WHERE incident_id = %(id)s ORDER BY created_at, id",
+        {"ttl": ttl or timedelta(0), "id": incident_id},
     ).fetchall()
+    if ttl is None:
+        for row in incident["proposals"]:
+            row["expires_at"], row["expired"] = None, False
     incident["decisions"] = decisions(connection, incident_id)
     incident["execution"] = connection.execute(
         "SELECT id, status, branch, pr_number, pr_url, fix_sha, ci_state, error_code,"

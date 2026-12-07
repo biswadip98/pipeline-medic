@@ -31,8 +31,16 @@ EXECUTION_STATUSES = (
     "failed",
     "failed_after_merge",
 )
-# A proposal's own state. "blocked" is the guardrail, "rejected" is a person
-PROPOSAL_STATUSES = ("proposed", "escalated", "blocked", "approved", "rejected")
+# A proposal's own state. "blocked" is the guardrail, "rejected" is a person,
+# "superseded" is an old one that a re-run replaced (it can never be approved)
+PROPOSAL_STATUSES = (
+    "proposed",
+    "escalated",
+    "blocked",
+    "approved",
+    "rejected",
+    "superseded",
+)
 
 SCHEMA = f"""
 -- Only the hash of a token is kept, so a database leak gives no way in
@@ -99,6 +107,10 @@ ALTER TABLE proposals ADD CONSTRAINT proposals_status_check CHECK (status IN {PR
 -- What the agent recalled from memory, and the failure signature it searched with (D41)
 ALTER TABLE proposals ADD COLUMN IF NOT EXISTS signature text;
 ALTER TABLE proposals ADD COLUMN IF NOT EXISTS past_incidents jsonb NOT NULL DEFAULT '[]';
+
+-- Who asked for this agent run. A re-run can be asked by someone else than the
+-- incident's creator, and four-eyes must hold for them too
+ALTER TABLE proposals ADD COLUMN IF NOT EXISTS requested_by uuid REFERENCES users(id);
 
 -- One decision per proposal. The UNIQUE is the last guard against two approvals
 CREATE TABLE IF NOT EXISTS approvals (

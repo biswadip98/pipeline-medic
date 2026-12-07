@@ -7,3 +7,6 @@ export const canManageMemory = (role: string): boolean => role === "admin";
 
 // Exactly "approver": an admin does not sign off fixes
 export const canDecide = (role: string): boolean => role === "approver";
+
+// Run the agent again on an expired or declined incident: whoever may report one
+export const canRerun = canReport;
