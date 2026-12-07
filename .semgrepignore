@@ -1,0 +1,10 @@
+# Tests hold attack strings on purpose (tests/redteam), so they are not scanned
+tests/
+**/tests/
+**/*.test.ts
+**/*.test.tsx
+frontend/src/test/
+# Not our code
+frontend/node_modules/
+frontend/.next/
+.venv/
