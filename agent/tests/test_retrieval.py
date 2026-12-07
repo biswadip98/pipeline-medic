@@ -8,7 +8,7 @@ from agent.propose import load_settings
 from agent.rag.embed import LocalEmbedder
 from agent.rag.search import NO_MATCH, THRESHOLD, index, rank, search
 from agent.rag.store import DEFAULT_URL, PgStore
-from chaos_logs import EXPECTED, load
+from helpers.chaos_logs import EXPECTED, load
 from mcp_server.access import Allowlist
 
 pytestmark = pytest.mark.retrieval

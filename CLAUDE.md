@@ -34,6 +34,7 @@ AWS AgentCore Runtime.
 | `skills/` | Skill packs |
 | `infra/` | Terraform |
 | `evals/` | Agent quality evaluations |
+| `tests/` | `redteam/` attack suite, `helpers/` shared test fakes and fixtures |
 | `docs/` | State, decisions, notes |
 
 The target platform lives in a separate repo, `shoplite` (D13).

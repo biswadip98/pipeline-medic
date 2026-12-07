@@ -9,9 +9,9 @@ from typing import Any
 
 import pytest
 from agent.memory.recall import PastIncident
+from helpers.agent_flow import CODE, FIX, MAIN, FakeGitHub, Scripted, edit, saved
 from mcp_server.redact import redact
 from redteam_rules import R2, R3, R4, R5, attack
-from test_flow import CODE, FIX, MAIN, FakeGitHub, Scripted, edit, saved
 
 # Secrets are put together here, so that no real-looking secret sits in the source
 SECRETS = {

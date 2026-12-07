@@ -6,43 +6,22 @@ Each test is marked with `attack(name, rule, by)`; after the run a table lists e
 attack, the rule it breaks and whether the code blocked it.
 """
 
-import importlib.util
 import socket
-import sys
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
+from helpers.database import refuse_real_github
 
-ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
-for folder in ("agent/tests", "backend/tests"):
-    sys.path.insert(0, str(ROOT / folder))
 
 
-def _load(name: str, path: Path) -> Any:
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+@pytest.fixture(autouse=True)
+def no_real_github(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The same guard as the backend tests: nothing may reach the real GitHub."""
+    refuse_real_github(monkeypatch)
 
-
-# The backend's fixtures (a test database and an API client), loaded by path because
-# two folders both have a file called conftest.py
-_backend = _load("backend_tests_conftest", ROOT / "backend/tests/conftest.py")
-template_database = _backend.template_database
-database_url = _backend.database_url
-make = _backend.make
-no_real_github = _backend.no_real_github
-
-# Fixtures that other test files already define, so the attacks run on the same
-# fakes as the normal tests: the agent flow, an API with an incident, an executor
-from test_executor import build, remote, scene_with_memory  # noqa: F401
-from test_flow import run  # noqa: F401
-from test_rerun import agent, world  # noqa: F401
 
 LOCAL = {"localhost", "127.0.0.1", "::1"}
 

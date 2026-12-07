@@ -4,7 +4,7 @@ import pytest
 from backend.admin import main
 from backend.app import create_app
 from fastapi.testclient import TestClient
-from support import rows
+from helpers.backend_support import rows
 
 
 @pytest.fixture(autouse=True)

@@ -10,7 +10,7 @@ import pytest
 from agent.memory.mem0_store import Mem0Memories
 from agent.memory.model import MemoryItem, MemoryUnavailable
 from fastapi.testclient import TestClient
-from support import Agent, FakeMemories, actions, add_user, rows
+from helpers.backend_support import Agent, FakeMemories, actions, add_user, rows
 
 SECRET = "ghp_" + "Zx9" * 14
 INCIDENT = "11111111-1111-4111-8111-111111111111"
@@ -212,7 +212,7 @@ def test_memory_that_is_down_is_a_503_not_a_crash(
 def test_what_was_recalled_is_part_of_the_incident(
     make: Callable[..., TestClient],
 ) -> None:
-    from support import create, record
+    from helpers.backend_support import create, record
 
     past = [
         {

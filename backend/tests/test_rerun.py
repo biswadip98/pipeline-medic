@@ -1,16 +1,14 @@
 """Run an incident again after its proposal expired or was declined."""
 
 import time
-from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from uuid import UUID
 
 import pytest
 from backend.db import connect
-from fastapi.testclient import TestClient
-from support import Agent, actions, add_user, record, rows
-from test_approvals import ROLES, Head, World
+from helpers.approvals import World, rerun
+from helpers.backend_support import Agent, actions, record
 
 NEW_SHA = "f" * 40
 
@@ -24,29 +22,6 @@ class SlowAgent(Agent):
 @pytest.fixture
 def agent() -> SlowAgent:
     return SlowAgent()
-
-
-@pytest.fixture
-def world(
-    make: Callable[..., TestClient], database_url: str, agent: SlowAgent
-) -> World:
-    head = Head()
-    client = make(agent, live_head=head)
-    tokens = {n: add_user(database_url, n, r) for n, r in ROLES.items()}
-    tokens["ida"] = {"Authorization": client.headers["Authorization"]}
-    incident = UUID(client.post("/incidents", json={"pr_number": 8}).json()["id"])
-    [proposal] = rows(database_url, "SELECT id, diff_sha256 FROM proposals")
-    agent.asked.clear()
-    return World(
-        client, database_url, head, incident, proposal["id"],
-        proposal["diff_sha256"], tokens,
-    )  # fmt: skip
-
-
-def rerun(world: World, who: str = "ida") -> Any:
-    return world.client.post(
-        f"/incidents/{world.incident}/rerun", headers=world.tokens[who]
-    )
 
 
 def code(response: Any) -> str:

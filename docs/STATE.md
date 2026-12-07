@@ -78,6 +78,7 @@
 - M6-1 Red-team suite (D44, `tests/redteam/`, 104 attacks, all blocked): a compromised model (workflows, files outside `services/`, lockfiles, other runbook, huge or secret-carrying diffs, path traversal, a fix on `NO_MATCH`, extra action fields), hostile logs/files/PR text (injection, fake runbooks, hidden Unicode, huge logs, fake secrets) and API abuse (own incident, replayed hash, changed commit, wrong role, memory poisoning). Prints a table of attack, rule and result
   - Found and fixed: secrets hidden by invisible characters reached the model; redaction was slow on one very long line (38 s for 40,000 characters)
   - The memory write now checks the incident is `resolved` by itself
+- M6-2 (D45) Log cutting searches the whole log for the failure before cutting, so noise cannot push the evidence out (new tests in `mcp_server/tests/test_logs.py` and the red-team flood attacks); shared test fakes and fixtures are in `tests/helpers/`, used by the agent, backend and red-team tests
 
 ## Next
 - M7 Observability (Phoenix traces, token/cost panel)
