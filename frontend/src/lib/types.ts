@@ -44,6 +44,9 @@ export interface ProposalRecord {
   files_read: string[];
   past_incidents: PastIncident[];
   created_at: string;
+  // The end of the window to approve it (the API's clock), and whether it has passed
+  expires_at: string | null;
+  expired: boolean;
 }
 
 // A hint from memory (D41): an earlier resolved incident the agent was shown

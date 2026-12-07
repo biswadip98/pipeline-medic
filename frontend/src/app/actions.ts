@@ -116,6 +116,24 @@ export async function rejectProposal(
   return { ...IDLE, error: refusalMessage(status, data) };
 }
 
+// Runs the agent again on the same incident, at the PR's current commit. The API
+// decides whether it is allowed (expired or declined, and the role).
+export async function rerunIncident(
+  _previous: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  const incident = text(form, "incident_id");
+  if (!UUID.test(incident)) {
+    return { ...IDLE, error: "This page is out of date. Reload it and try again." };
+  }
+  const { status, data } = await apiPost(`/incidents/${incident}/rerun`, {});
+  // 502: the agent failed, but the incident exists and now says so
+  if (status === 200 || status === 502) revalidatePath(`/incidents/${incident}`);
+  if (status === 200) return { error: null, done: true };
+  if (status === 502) return { ...IDLE, error: "The agent failed on this run. Try again in a moment." };
+  return { ...IDLE, error: refusalMessage(status, data) };
+}
+
 // Admin only (the API checks): remove one memory. The id is checked here too, so
 // nothing but a UUID can become part of the address.
 export async function deleteMemory(

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -13,7 +13,11 @@ import {
 import { DETAIL } from "@/test/fixtures";
 import { vi } from "vitest";
 
-vi.mock("@/app/actions", () => ({ approveProposal: vi.fn(), rejectProposal: vi.fn() }));
+vi.mock("@/app/actions", () => ({
+  approveProposal: vi.fn(),
+  rejectProposal: vi.fn(),
+  rerunIncident: vi.fn(),
+}));
 
 const proposal = DETAIL.proposals[0];
 
@@ -99,6 +103,55 @@ describe("Decision (who sees the buttons)", () => {
   });
 });
 
+describe("Decision (expired or declined)", () => {
+  const expired = {
+    ...proposal,
+    status: "proposed",
+    expired: true,
+    expires_at: "2026-12-05T06:06:30Z",
+  };
+  const show = (role: string, status = "proposed", p = expired) =>
+    render(<Decision incidentId={DETAIL.id} incidentStatus={status} proposal={p} role={role} />);
+
+  it.each(["approver", "investigator"])(
+    "says when it expired and offers Run Again, not Approve, to %s",
+    (role) => {
+      show(role);
+      expect(screen.getByText(/Expired at/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Run Again" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Approve This Change" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Reject" })).toBeNull();
+    },
+  );
+
+  it("does not offer Run Again to a viewer", () => {
+    show("viewer");
+    expect(screen.getByText(/Expired at/)).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("offers Run Again after a person declined", () => {
+    show("investigator", "declined", { ...expired, status: "rejected", expired: false });
+    expect(screen.getByRole("button", { name: "Run Again" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve This Change" })).toBeNull();
+  });
+
+  it("flips to Expired when the window ends while the page is open", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-05T06:06:00Z"));
+    try {
+      show("approver", "proposed", { ...expired, expired: false });
+      expect(screen.getByRole("button", { name: "Approve This Change" })).toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(31_000);
+      });
+      expect(screen.getByText(/Expired at/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Approve This Change" })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
 const PAST = {
   memory_id: "m1",

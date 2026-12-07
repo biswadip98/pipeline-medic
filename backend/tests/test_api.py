@@ -217,6 +217,8 @@ def test_there_is_no_way_to_execute(make: Callable[..., TestClient]) -> None:
         ("GET", "/incidents/{incident_id}/events"),
         ("POST", "/incidents/{incident_id}/approve"),
         ("POST", "/incidents/{incident_id}/reject"),
+        # Runs the agent again; it never approves or executes anything
+        ("POST", "/incidents/{incident_id}/rerun"),
     }
 
 

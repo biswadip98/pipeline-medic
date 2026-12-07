@@ -49,9 +49,13 @@ MESSAGES = {
     "head_unavailable": "could not check the pull request's newest commit",
     "already_decided": "this proposal was already approved",
     "nothing_to_reject": "this incident has no proposal to reject",
+    "incident_not_found": "no such incident",
+    "running": "the agent is already running for this incident",
+    "not_rerunnable": "only an incident whose proposal expired, was declined or failed can be run again",
 }
 STATUS = {
     "not_found": 404,
+    "incident_not_found": 404,
     "own_incident": 403,
     "head_unavailable": 502,
 }
@@ -169,8 +173,9 @@ def approve(
         and hmac.compare_digest(stored, store.diff_hash(proposal["proposal"]) or "")
     ):
         return refuse("hash_mismatch")
-    # Four eyes: whoever started the incident cannot also approve its fix
-    if proposal["created_by"] == user.id:
+    # Four eyes: whoever started the incident, or asked for this run, cannot also
+    # approve its fix
+    if user.id in (proposal["created_by"], proposal["requested_by"]):
         return refuse("own_incident")
     if proposal["age"] > ttl:
         return refuse("expired", age_seconds=int(proposal["age"].total_seconds()))

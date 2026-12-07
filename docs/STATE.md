@@ -70,6 +70,8 @@
   - Tested with no network (a guard fails any connection to another machine): the real mem0 on the test Postgres with a fake embedder, the executor's one write, the admin API, recall, the prompt, and the dashboard. Also checked by hand: the real library and model start on the dev database. Not yet seen: a real resolved incident being remembered and recalled; please run one fix to resolved, then diagnose a similar failure and look at "Past Similar Incidents"
   - New columns `proposals.signature` and `proposals.past_incidents` are added at API start; restart `make api` (the first memory use loads the embedding model)
   - The score threshold (0.25) was measured on three examples only; look at real scores before trusting it
+- M5-4 Run again (D42): an expired or declined proposal can be re-run on the same incident (`POST /incidents/{id}/rerun`, investigator+), at the PR's current commit, for a new proposal with its own approval. The dashboard shows "Expired at <time>" instead of Approve and a Run Again button. Audited (`rerun.started`, `rerun.refused`); new proposal status `superseded`, new column `proposals.requested_by`
+  - Tested on the real database (expiry, decline, new head, four-eyes, two at once, role, executed incident refused). A re-run at an unchanged commit still counts against the 3 model calls per incident (D29), so it may escalate
 
 ## Next
 - M6 Security tests + evals in CI

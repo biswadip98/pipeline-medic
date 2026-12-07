@@ -26,7 +26,7 @@ from fastapi import (
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from backend import approvals, events, store
+from backend import approvals, events, rerun, store
 from backend.approvals import HeadCommit, Refusal, User
 from backend.db import connect, init_db
 from backend.executor import Executor, real_hub
@@ -195,53 +195,7 @@ def create_app(
                 pr=body.pr_number,
             )
             store.audit(connection, "diagnosis.started", incident_id, actor=user.name)
-        try:
-            record = diagnose(body.pr_number)
-            with connect(url) as connection:
-                proposal_id = store.add_proposal(connection, incident_id, record)
-                store.finish_incident(
-                    connection,
-                    incident_id,
-                    record["outcome"],
-                    record["reason"],
-                    record["head_sha"],
-                )
-                store.audit(
-                    connection,
-                    "proposal.stored",
-                    incident_id,
-                    actor=user.name,
-                    proposal_id=str(proposal_id),
-                    outcome=record["outcome"],
-                    runbook_id=record["runbook_id"],
-                    diff_sha256=store.diff_hash(record["proposal"]),
-                )
-                store.audit(
-                    connection,
-                    "diagnosis.finished",
-                    incident_id,
-                    actor=user.name,
-                    outcome=record["outcome"],
-                )
-        except Exception as error:  # noqa: BLE001 - any failure is recorded
-            # Only the type: the message could hold text from a log or a model
-            name = type(error).__name__
-            logger.error("diagnosis of incident %s failed: %s", incident_id, name)
-            with connect(url) as connection:
-                store.finish_incident(
-                    connection, incident_id, "failed", f"agent failed ({name})", None
-                )
-                store.audit(
-                    connection,
-                    "diagnosis.failed",
-                    incident_id,
-                    actor=user.name,
-                    error=name,
-                )
-            raise HTTPException(
-                status_code=502,
-                detail={"incident_id": str(incident_id), "status": "failed"},
-            ) from None
+        _diagnose(incident_id, body.pr_number, user)
         return _get(incident_id, user, audited=False)
 
     @app.get("/incidents")
@@ -471,9 +425,75 @@ def create_app(
         response.status_code = 201 if is_new else 200
         return DecisionOut(**decision)
 
+    # Runs the agent for an incident that is "running" and stores what it finds.
+    # Shared by a new incident and a re-run, so both leave the same audit trail
+    def _diagnose(incident_id: UUID, pr_number: int, user: User) -> None:
+        try:
+            record = diagnose(pr_number)
+            with connect(url) as connection:
+                proposal_id = store.add_proposal(
+                    connection, incident_id, record, user.id
+                )
+                store.finish_incident(
+                    connection,
+                    incident_id,
+                    record["outcome"],
+                    record["reason"],
+                    record["head_sha"],
+                )
+                store.audit(
+                    connection,
+                    "proposal.stored",
+                    incident_id,
+                    actor=user.name,
+                    proposal_id=str(proposal_id),
+                    outcome=record["outcome"],
+                    runbook_id=record["runbook_id"],
+                    diff_sha256=store.diff_hash(record["proposal"]),
+                )
+                store.audit(
+                    connection,
+                    "diagnosis.finished",
+                    incident_id,
+                    actor=user.name,
+                    outcome=record["outcome"],
+                )
+        except Exception as error:  # noqa: BLE001 - any failure is recorded
+            # Only the type: the message could hold text from a log or a model
+            name = type(error).__name__
+            logger.error("diagnosis of incident %s failed: %s", incident_id, name)
+            with connect(url) as connection:
+                store.finish_incident(
+                    connection, incident_id, "failed", f"agent failed ({name})", None
+                )
+                store.audit(
+                    connection,
+                    "diagnosis.failed",
+                    incident_id,
+                    actor=user.name,
+                    error=name,
+                )
+            raise HTTPException(
+                status_code=502,
+                detail={"incident_id": str(incident_id), "status": "failed"},
+            ) from None
+
+    @app.post("/incidents/{incident_id}/rerun")
+    def rerun_incident(
+        incident_id: UUID, user: Annotated[User, investigator]
+    ) -> IncidentDetail:
+        with connect(url) as connection:
+            started = rerun.start(connection, incident_id, user, ttl)
+        if isinstance(started, Refusal):
+            raise refused(started)
+        # The agent reads the PR's newest commit itself (D26), so the new proposal
+        # is for the code as it is now
+        _diagnose(incident_id, started, user)
+        return _get(incident_id, user, audited=False)
+
     def _get(incident_id: UUID, user: User, *, audited: bool) -> IncidentDetail:
         with connect(url) as connection:
-            incident = store.get_incident(connection, incident_id)
+            incident = store.get_incident(connection, incident_id, ttl)
             if audited:
                 action = "incident.viewed" if incident else "incident.not_found"
                 store.audit(
