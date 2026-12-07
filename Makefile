@@ -3,7 +3,7 @@ PYTHON := 3.12
 RUFF := uvx ruff@0.17.6
 
 .DEFAULT_GOAL := help
-.PHONY: help lint test db-up db-down index retrieval api ui
+.PHONY: help lint test db-up db-down index retrieval eval eval-live api ui
 
 help: ## Show available commands
 	@grep -E '^[a-z-]+:.*## ' Makefile | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -37,6 +37,15 @@ index: db-up ## Load runbooks/ into the database
 
 retrieval: db-up ## Test runbook search with the real model and database
 	uv run --python $(PYTHON) --all-packages --with pytest pytest -m retrieval -s agent/tests/test_retrieval.py
+
+# Replays recorded model answers: no model call, nothing to pay. Fails if a score is
+# below evals/baseline.json. Needs uv, node and docker (the fixes are really checked)
+eval: ## Score the agent offline on the 10 chaos cases (CI runs this)
+	uv run --python $(PYTHON) --all-packages python -m evals offline
+
+# Manual only (refuses to run in CI): real model calls, counted by the call cap
+eval-live: ## Score the agent with the real model and re-record its answers
+	uv run --python $(PYTHON) --all-packages python -m evals live
 
 # 127.0.0.1 only: tokens and sessions, but plain HTTP; never open this to a network
 api: db-up ## Start the API on http://127.0.0.1:8000 (docs at /docs)

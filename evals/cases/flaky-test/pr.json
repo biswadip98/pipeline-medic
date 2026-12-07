@@ -1,0 +1,16 @@
+{
+  "pr": 4,
+  "head_sha": "2a50d3a24b5dbbe73b8ddaaaff3b3b914563b809",
+  "job": "orders-ci",
+  "failed_step": "Test with pytest",
+  "changed_files": [
+    {
+      "status": "modified",
+      "filename": "services/orders/app/main.py"
+    },
+    {
+      "status": "modified",
+      "filename": "services/orders/tests/test_main.py"
+    }
+  ]
+}

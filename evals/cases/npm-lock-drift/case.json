@@ -1,0 +1,9 @@
+{
+  "runbook": "RB-007",
+  "outcome": "escalated",
+  "service": "storefront",
+  "checks": [
+    "node"
+  ],
+  "note": "RB-007 says to run `npm install`. A diff cannot carry a lockfile (D28), so the right answer for the agent is to hand over: expected is escalated."
+}

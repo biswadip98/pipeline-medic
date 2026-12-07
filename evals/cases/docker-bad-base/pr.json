@@ -1,0 +1,12 @@
+{
+  "pr": 3,
+  "head_sha": "789e58105cdbafa6531e7d6e1a13e5caff76d89e",
+  "job": "catalog-ci",
+  "failed_step": "Build Docker image",
+  "changed_files": [
+    {
+      "status": "modified",
+      "filename": "services/catalog/Dockerfile"
+    }
+  ]
+}

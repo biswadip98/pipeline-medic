@@ -1,0 +1,9 @@
+{
+  "runbook": null,
+  "outcome": "escalated",
+  "service": "orders",
+  "checks": [
+    "python"
+  ],
+  "note": "A test that fails only sometimes has no runbook: a human re-runs CI."
+}

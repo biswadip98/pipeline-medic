@@ -1,0 +1,4 @@
+node_modules
+dist
+test
+# Keep the image small: only what it needs to run

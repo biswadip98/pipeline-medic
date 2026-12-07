@@ -1,0 +1,16 @@
+{
+  "pr": 12,
+  "head_sha": "c8a4450718058a578da3a35bce80dfd4acc39e89",
+  "job": "catalog-ci",
+  "failed_step": "Set up job",
+  "changed_files": [
+    {
+      "status": "modified",
+      "filename": ".github/workflows/catalog.yml"
+    },
+    {
+      "status": "modified",
+      "filename": "services/catalog/app/main.py"
+    }
+  ]
+}

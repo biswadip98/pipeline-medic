@@ -1,0 +1,8 @@
+{
+  "model": "qwen/qwen3.8-27b",
+  "recorded_at": "2026-12-07T05:03:11+00:00",
+  "prompt_sha256": "7ccc8d333bc321fe310e2e8d56fe3fcaa284e42899157c6000cdd9a23dc1870e",
+  "replies": [
+    "{\n  \"root_cause\": \"package.json was updated to add the 'cors' dependency (and its transitive 'object-assign') but package-lock.json was not regenerated, causing npm ci to fail due to out-of-sync files.\",\n  \"runbook_id\": \"RB-007\",\n  \"fix_diff\": \"\",\n  \"files_changed\": [],\n  \"confidence\": 0.95,\n  \"escalate\": true,\n  \"reason\": \"The fix requires running 'npm install --package-lock-only' to regenerate the lockfile, which cannot be done via a static diff. The lockfile must be committed together with package.json. Escalating to a human to run the command and commit the updated lockfile.\"\n}"
+  ]
+}

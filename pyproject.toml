@@ -3,24 +3,31 @@
 name = "pipeline-medic"
 version = "0.0.0"
 requires-python = "==3.12.*"
-dependencies = ["agent", "backend", "chaos-lab", "mcp-server"]
+dependencies = ["agent", "backend", "chaos-lab", "evals", "mcp-server"]
 
 [tool.uv]
 package = false
 
 [tool.uv.workspace]
-members = ["agent", "backend", "chaos-lab", "mcp_server"]
+members = ["agent", "backend", "chaos-lab", "evals", "mcp_server"]
 
 [tool.uv.sources]
 agent = { workspace = true }
 backend = { workspace = true }
 chaos-lab = { workspace = true }
+evals = { workspace = true }
 mcp-server = { workspace = true }
 
 [tool.pytest.ini_options]
-testpaths = ["chaos-lab/tests", "mcp_server/tests", "agent/tests", "backend/tests", "tests/redteam"]
+testpaths = ["chaos-lab/tests", "mcp_server/tests", "agent/tests", "backend/tests", "evals/tests", "tests/redteam"]
 # Shared test fakes and fixtures live in tests/helpers (see conftest.py)
 pythonpath = ["tests"]
 # Retrieval tests need Docker and a model: `make retrieval`
-addopts = ["-m", "not retrieval"]
+# evals/cases holds saved copies of broken code: data, never tests
+addopts = ["-m", "not retrieval", "--ignore=evals/cases"]
 markers = ["retrieval: needs Postgres and the local embedding model"]
+
+[tool.ruff]
+# Saved copies of shoplite at the failing commit (evals/cases). They hold the
+# broken code on purpose, so they are data here, not code to lint
+extend-exclude = ["evals/cases"]

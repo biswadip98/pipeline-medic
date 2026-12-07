@@ -1,0 +1,6 @@
+.venv
+**/__pycache__
+.pytest_cache
+.ruff_cache
+tests
+# Keep the image small: only what it needs to run

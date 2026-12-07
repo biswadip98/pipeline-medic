@@ -1,0 +1,36 @@
+name: catalog
+
+on:
+  pull_request:
+    paths:
+      - "services/catalog/**"
+  push:
+    branches: [main]
+    paths:
+      - "services/catalog/**"
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: catalog-ci
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/catalog
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+      - name: Set up uv and Python 3.12
+        uses: astral-sh/setup-uv@v10
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Lint with ruff
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: Test with pytest
+        run: uv run pytest
+      - name: Build Docker image
+        run: docker build -t shoplite-catalog .

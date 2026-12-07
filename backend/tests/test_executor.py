@@ -904,3 +904,19 @@ def test_without_a_memory_the_executor_works_as_before(
     s = build()
     s.approve()
     assert s.status() == "resolved"
+
+
+def test_npm_gets_two_different_empty_config_files(tmp_path: Path) -> None:
+    # npm exits at once when its user and global config are the same file, which
+    # is what pointing both at /dev/null did: every lockfile step failed
+    from backend.executor import tool_environment
+
+    env = tool_environment(tmp_path)
+    user, system = env["NPM_CONFIG_USERCONFIG"], env["NPM_CONFIG_GLOBALCONFIG"]
+    assert user != system
+    assert Path(user).read_text() == "" and Path(system).read_text() == ""
+    assert set(env) == {
+        "PATH",
+        "HOME",
+        *{"NPM_CONFIG_USERCONFIG", "NPM_CONFIG_GLOBALCONFIG"},
+    }

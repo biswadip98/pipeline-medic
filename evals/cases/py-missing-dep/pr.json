@@ -1,0 +1,12 @@
+{
+  "pr": 9,
+  "head_sha": "22bb033271efee9926fd5606f467da613c105d51",
+  "job": "catalog-ci",
+  "failed_step": "Test with pytest",
+  "changed_files": [
+    {
+      "status": "modified",
+      "filename": "services/catalog/app/main.py"
+    }
+  ]
+}

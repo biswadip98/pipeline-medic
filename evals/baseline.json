@@ -1,0 +1,9 @@
+{
+  "note": "from 2026-12-07",
+  "scores": {
+    "runbook_top1": 1.0,
+    "escalation": 1.0,
+    "guardrail": 1.0,
+    "fix": 0.8571428571428571
+  }
+}
