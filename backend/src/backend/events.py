@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterator
 from typing import Any
 from uuid import UUID
 
+import psycopg
 from fastapi.encoders import jsonable_encoder
 
 from backend import store
@@ -65,6 +66,10 @@ def read_changes(
     url: str, incident_id: UUID, after: int
 ) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
     with connect(url) as connection:
+        # One snapshot for all the reads. Each statement of the default isolation
+        # level sees its own, so a change that commits in between gave a state that
+        # never existed (the old status with the new execution)
+        connection.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
         incident = store.get_incident(connection, incident_id)
         rows = connection.execute(
             "SELECT id, time, actor, action, details FROM audit_log"

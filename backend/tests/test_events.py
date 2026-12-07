@@ -7,6 +7,7 @@ from collections.abc import Callable
 from typing import Any
 from uuid import UUID, uuid4
 
+import pytest
 from backend.db import connect
 from fastapi.testclient import TestClient
 from helpers.backend_support import Agent, add_user, create
@@ -124,6 +125,42 @@ def test_changes_made_while_streaming_arrive_live(
     assert states[-1]["execution"]["status"] == "executing"
     audits = [m["data"]["action"] for m in messages if m["event"] == "audit"]
     assert audits == ["execution.started"]
+
+
+def test_a_state_is_read_in_one_snapshot(
+    make: Callable[..., TestClient],
+    database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A change that commits while the incident is being read must not give a state
+    that never existed (status still `proposed`, execution already there). This used
+    to make the stream send a state twice, now and then, on a slow machine."""
+    from backend import events
+
+    with make(Agent()) as client:
+        incident = create(client)
+    original = store.decisions
+
+    def commit_a_change_midway(connection: Any, incident_id: UUID) -> Any:
+        # Runs after the incident row was read and before its execution is
+        if connection.info.transaction_status != 0:
+            with connect(database_url) as other:
+                other.execute(
+                    "INSERT INTO executions (incident_id, proposal_id, status, branch)"
+                    " SELECT incident_id, id, 'executing', 'fix/x' FROM proposals"
+                )
+                other.execute("UPDATE incidents SET status = 'executing'")
+            monkeypatch.setattr(store, "decisions", original)
+        return original(connection, incident_id)
+
+    monkeypatch.setattr(store, "decisions", commit_a_change_midway)
+    state, _ = events.read_changes(database_url, incident, 0)
+    assert state is not None
+    # Either the state before the change, or the one after it; never a mix
+    assert (state["status"], state["execution"] is None) in {
+        ("proposed", True),
+        ("executing", False),
+    }
 
 
 def test_a_quiet_stream_sends_a_ping_and_ends_after_its_lifetime(

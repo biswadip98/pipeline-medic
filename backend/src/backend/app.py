@@ -9,6 +9,7 @@ from datetime import timedelta
 from typing import Annotated
 from uuid import UUID
 
+import psycopg
 from agent.memory.mem0_store import real_memories
 from agent.memory.model import Memories, MemoryItem
 from agent.propose import load_settings
@@ -493,6 +494,8 @@ def create_app(
 
     def _get(incident_id: UUID, user: User, *, audited: bool) -> IncidentDetail:
         with connect(url) as connection:
+            # One snapshot, so the incident, its proposals and its execution agree
+            connection.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
             incident = store.get_incident(connection, incident_id, ttl)
             if audited:
                 action = "incident.viewed" if incident else "incident.not_found"
