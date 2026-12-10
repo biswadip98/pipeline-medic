@@ -39,3 +39,8 @@ export function githubApp(): OAuthApp | null {
   const clientSecret = process.env.GITHUB_OAUTH_CLIENT_SECRET;
   return clientId && clientSecret ? { clientId, clientSecret } : null;
 }
+
+// Phoenix (trace viewer) runs on this machine only (D51). Server only, like the API address
+export function phoenixUrl(): string {
+  return (process.env.PHOENIX_URL ?? "http://127.0.0.1:6006").replace(/\/+$/, "");
+}

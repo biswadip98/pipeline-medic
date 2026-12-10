@@ -105,6 +105,10 @@
   - `GET /metrics` (Prometheus text, 127.0.0.1 only, no proxy headers) with counters and histograms for the same numbers
   - Grafana + Prometheus in `docker-compose.yml` (profile `metrics`, local only), dashboard file `infra/metrics/grafana/dashboards/pipelinemedic-ops.json`; `make grafana`
   - Checked live: Prometheus scraped the API through `host.docker.internal` and all 19 dashboard queries ran. The process that listens on port 8000 here (started 7 Dec) was not touched, so Prometheus is set to 8000 but was tested on 8010
+- M7-3 Dashboard fixes (closes M7)
+  - Prometheus scrapes only the API on 8000 (the 8010 test target is gone; restart with `make grafana-down && make grafana` so a running Prometheus drops it); every dashboard query now aggregates (`sum`/`max`), so a duplicate can never show twice
+  - "Estimated cost" shows $0.00 when all calls are free (`or vector(0)`)
+  - Incident page: "View trace" link to Phoenix (`/redirects/traces/<id>`, `PHOENIX_URL`, default `http://127.0.0.1:6006`); hidden when the proposal has no valid trace id
 
 ## Backlog
 - Pre-flight check: test a proposed fix in a sandbox before showing it to the approver; never auto-format after approval (hash binding)

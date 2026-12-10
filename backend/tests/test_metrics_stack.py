@@ -137,3 +137,13 @@ def test_prometheus_scrapes_only_the_local_api() -> None:
     ]
     assert targets == ["host.docker.internal:8000"]
     assert "remote_write" not in config
+
+
+def test_dashboard_queries_never_show_a_series_twice() -> None:
+    # A duplicate scrape target must not draw a metric twice: every plain gauge or
+    # counter is wrapped in an aggregate, and the cost panel shows 0 when free
+    board = dashboard()
+    exprs = {t["expr"] for p in board["panels"] for t in p["targets"]}
+    for expr in exprs:
+        assert re.match(r"\s*(sum|max|histogram_quantile)", expr), expr
+    assert "sum(pipelinemedic_model_cost_usd_total) or vector(0)" in exprs
