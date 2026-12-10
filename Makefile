@@ -3,7 +3,7 @@ PYTHON := 3.12
 RUFF := uvx ruff@0.17.6
 
 .DEFAULT_GOAL := help
-.PHONY: help lint test deps-upgrade db-up db-down index retrieval eval eval-live api ui traces traces-down
+.PHONY: help lint test deps-upgrade db-up db-down index retrieval eval eval-live api ui traces traces-down grafana grafana-down
 
 help: ## Show available commands
 	@grep -E '^[a-z-]+:.*## ' Makefile | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -65,6 +65,15 @@ traces: ## Start Phoenix (trace viewer) and open it on http://127.0.0.1:6006
 
 traces-down: ## Stop Phoenix (the traces are kept)
 	docker compose --profile traces stop phoenix
+
+# Grafana and Prometheus run in containers and read the API's /metrics (D54). Start
+# `make api` too. Local only: Grafana listens on 127.0.0.1:3001 with no login
+grafana: ## Start Grafana (Ops dashboard) and open it on http://127.0.0.1:3001
+	docker compose --profile metrics up -d --wait grafana
+	@open http://127.0.0.1:3001/d/pipelinemedic-ops 2>/dev/null || xdg-open http://127.0.0.1:3001/d/pipelinemedic-ops 2>/dev/null || echo "Open http://127.0.0.1:3001/d/pipelinemedic-ops"
+
+grafana-down: ## Stop Grafana and Prometheus (the data is kept)
+	docker compose --profile metrics stop grafana prometheus
 
 # npm ci installs exactly what package-lock.json says
 frontend/node_modules: frontend/package-lock.json

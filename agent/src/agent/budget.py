@@ -91,6 +91,10 @@ class _Counted:
         return str(getattr(self._provider, "model", type(self._provider).__name__))
 
     @property
+    def label(self) -> str:
+        return str(getattr(self._provider, "label", "unknown"))
+
+    @property
     def last_usage(self) -> Usage | None:
         return getattr(self._provider, "last_usage", None)
 

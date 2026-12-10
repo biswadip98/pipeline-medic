@@ -12,6 +12,7 @@ import {
   ExecutionPanel,
   Guardrail,
   Matches,
+  ModelUsage,
   PastIncidents,
   ProposedFix,
   RootCause,
@@ -78,6 +79,7 @@ export default async function IncidentPage({
       <PastIncidents proposal={proposal} />
       <ProposedFix proposal={proposal} />
       <Guardrail proposal={proposal} />
+      <ModelUsage usage={incident.usage} calls={incident.model_calls} />
       <Decision
         incidentId={incident.id}
         incidentStatus={incident.status}

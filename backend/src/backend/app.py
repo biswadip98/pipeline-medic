@@ -2,11 +2,12 @@
 records who decided and writes down every action. After an approval it hands the
 incident to the executor (D32); the agent itself can never execute anything."""
 
+import ipaddress
 import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import timedelta
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 import psycopg
@@ -26,8 +27,9 @@ from fastapi import (
 )
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, generate_latest
 
-from backend import approvals, events, rerun, store
+from backend import approvals, events, metrics, rerun, store
 from backend.approvals import HeadCommit, Refusal, User
 from backend.db import connect, init_db
 from backend.executor import Executor, real_hub
@@ -59,6 +61,26 @@ DECIDE = {"approver"}
 ADMIN = {"admin"}
 MEMORY_LIST_LIMIT = 100
 DEFAULT_TTL_MINUTES = 30
+
+
+# A request that went through a proxy says so with one of these. A scraper does not
+PROXY_HEADERS = ("forwarded", "x-forwarded-for", "x-real-ip", "x-forwarded-host")
+
+
+def _client(request: Request) -> str:
+    return request.client.host[:64] if request.client else "none"
+
+
+def _is_local(request: Request) -> bool:
+    if any(name in request.headers for name in PROXY_HEADERS) or not request.client:
+        return False
+    try:
+        address = ipaddress.ip_address(request.client.host)
+    except ValueError:
+        return False
+    # ::ffff:127.0.0.1 is the same machine written the IPv6 way
+    mapped = getattr(address, "ipv4_mapped", None)  # only IPv6 has it
+    return (mapped or address).is_loopback
 
 
 def approval_ttl(setting: str | None) -> timedelta:
@@ -295,6 +317,37 @@ def create_app(
             store.audit(connection, "session.checked", actor=user.name)
         return MeOut(name=user.name, role=user.role, via=user.via)
 
+    # Numbers for the Ops page (D54). Any signed-in role may read them: they hold
+    # counts, times and model names, no log or code
+    @app.get("/ops/summary")
+    def ops_summary(user: Annotated[User, reader]) -> dict[str, Any]:
+        with connect(url) as connection:
+            store.audit(connection, "ops.viewed", actor=user.name)
+        return metrics.summary(url)
+
+    # The same numbers for Prometheus. Only from this machine, and not through a
+    # proxy: a request that carries proxy headers is refused even from 127.0.0.1
+    @app.get("/metrics", include_in_schema=False)
+    def prometheus(request: Request) -> Response:
+        if not _is_local(request):
+            with connect(url) as connection:
+                store.audit(
+                    connection,
+                    "metrics.refused",
+                    actor=store.UNKNOWN,
+                    client=_client(request),
+                )
+            raise HTTPException(status_code=403, detail="metrics are local only")
+        registry = CollectorRegistry()
+        registry.register(metrics.Collector(url))
+        try:
+            body = generate_latest(registry)
+        except psycopg.Error:
+            raise HTTPException(
+                status_code=503, detail="database unavailable"
+            ) from None
+        return Response(body, media_type=CONTENT_TYPE_LATEST)
+
     # Memory, for admins (D41). Every look and every delete is audited, without the text
     @app.get("/memories")
     def list_memories(user: Annotated[User, admin]) -> list[MemoryOut]:
@@ -434,6 +487,9 @@ def create_app(
             with connect(url) as connection:
                 proposal_id = store.add_proposal(
                     connection, incident_id, record, user.id
+                )
+                store.add_model_calls(
+                    connection, incident_id, proposal_id, record.get("model_calls", [])
                 )
                 store.finish_incident(
                     connection,

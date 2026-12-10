@@ -49,6 +49,66 @@ services:
       timeout: 3s
       retries: 30
 
+  # Prometheus reads the API's /metrics and Grafana draws it (M7-2, D54). Started by
+  # `make grafana` only. Prometheus is not published at all: only Grafana talks to it
+  prometheus:
+    image: prom/prometheus:v3.13.7@sha256:51c6c8c4b7866c76507995b1a16559e32ea8e96a75f77aba60d681ff40a973b9
+    profiles: ["metrics"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=30d
+    extra_hosts:
+      # The API runs on the host (make api), listening on 127.0.0.1:8000
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./infra/metrics/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9090/-/healthy"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  grafana:
+    # The Ubuntu build: the default Alpine one has 7 more fixable findings (D54)
+    image: grafana/grafana:13.3.3-ubuntu@sha256:6420751db9c50fd5e2a4a9b889094b385f1e9622e0de8c0d3531dc5ca2602da0
+    profiles: ["metrics"]
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    environment:
+      # Local only: login is off because the port is published on 127.0.0.1 only,
+      # like the database. Nothing here calls out: no usage reports, update checks,
+      # news feed, plugin downloads or snapshots to the internet
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_ANALYTICS_FEEDBACK_LINKS_ENABLED: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_PLUGINS_PLUGIN_ADMIN_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_SNAPSHOTS_EXTERNAL_ENABLED: "false"
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/pipelinemedic-ops.json
+    ports:
+      # 3000 is the dashboard of PipelineMedic itself
+      - "127.0.0.1:3001:3000"
+    volumes:
+      - ./infra/metrics/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/metrics/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/api/health"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
 volumes:
   db-data:
   phoenix-data:
+  prometheus-data:
+  grafana-data:

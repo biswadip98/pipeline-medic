@@ -21,6 +21,7 @@ from agent.providers import (
     ProviderError,
     build_provider,
 )
+from agent.usage import ModelCall, cost_usd, record
 
 ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
 ATTEMPTS = 2  # the first try and one retry
@@ -76,10 +77,44 @@ def parse_reply(reply: str) -> Proposal:
     return Proposal.model_validate_json(fenced.group(1) if fenced else reply)
 
 
+def _note_call(
+    provider: Provider,
+    label: str,
+    model: str,
+    attempt: int,
+    ok: bool,
+    started: float,
+) -> None:
+    """Keep the call's tokens, time and cost for the metrics (D54)."""
+    if label == "mock":  # nothing was asked of a model
+        return
+    usage = getattr(provider, "last_usage", None)
+    prompt = usage.prompt if usage else None
+    completion = usage.completion if usage else None
+    try:
+        cost = cost_usd(label, model, prompt, completion)
+    except Exception:  # noqa: BLE001 - a bad price file must not stop a diagnosis
+        cost = None
+    record(
+        ModelCall(
+            provider=label,
+            model=model,
+            attempt=attempt,
+            ok=ok,
+            latency_ms=round((time.monotonic() - started) * 1000),
+            prompt_tokens=prompt,
+            completion_tokens=completion,
+            cost_usd=cost,
+        )
+    )
+
+
 def _complete(provider: Provider, messages: list[Message], attempt: int) -> str:
     """One model call, as one span: model, tokens in and out, time, what was said."""
     model = str(getattr(provider, "model", type(provider).__name__))
+    label = str(getattr(provider, "label", "unknown"))
     started = time.monotonic()
+    ok = False
     with tracing.span(
         "llm.complete",
         "LLM",
@@ -91,6 +126,13 @@ def _complete(provider: Provider, messages: list[Message], attempt: int) -> str:
     ) as span:
         try:
             reply = provider.complete(messages)
+            ok = True
+        except BudgetExceeded:
+            # Refused before anything was sent: not a call, so not counted
+            raise
+        except BaseException:
+            _note_call(provider, label, model, attempt, False, started)
+            raise
         finally:
             usage = getattr(provider, "last_usage", None)
             tracing.set_attrs(
@@ -105,6 +147,7 @@ def _complete(provider: Provider, messages: list[Message], attempt: int) -> str:
                 },
             )
         tracing.set_attrs(span, **{"output.value": reply})
+        _note_call(provider, label, model, attempt, ok, started)
         return reply
 
 

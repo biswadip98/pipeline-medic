@@ -54,6 +54,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 PipelineMedic
               </Link>
               <div className="flex items-center gap-2">
+                {me ? (
+                  <Link
+                    href="/ops"
+                    className="rounded-sm text-sm underline-offset-4 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+                  >
+                    Ops
+                  </Link>
+                ) : null}
                 {me && canManageMemory(me.role) ? (
                   <Link
                     href="/memories"

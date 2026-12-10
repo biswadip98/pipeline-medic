@@ -1,4 +1,4 @@
-"""The database: six tables, created if they are missing."""
+"""The database: seven tables, created if they are missing."""
 
 import psycopg
 from psycopg.rows import dict_row
@@ -115,6 +115,25 @@ ALTER TABLE proposals ADD COLUMN IF NOT EXISTS trace_id text;
 -- Who asked for this agent run. A re-run can be asked by someone else than the
 -- incident's creator, and four-eyes must hold for them too
 ALTER TABLE proposals ADD COLUMN IF NOT EXISTS requested_by uuid REFERENCES users(id);
+
+-- One row per model call the agent made for a proposal (D54): tokens, time and
+-- estimated cost, kept for the metrics. cost_usd is NULL when no price is known
+CREATE TABLE IF NOT EXISTS model_calls (
+    id                bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    incident_id       uuid NOT NULL REFERENCES incidents(id),
+    proposal_id       uuid NOT NULL REFERENCES proposals(id),
+    provider          text NOT NULL,
+    model             text NOT NULL,
+    attempt           integer NOT NULL,
+    ok                boolean NOT NULL,
+    prompt_tokens     integer,
+    completion_tokens integer,
+    latency_ms        integer NOT NULL,
+    cost_usd          numeric(12, 6),
+    created_at        timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS model_calls_incident ON model_calls(incident_id);
+CREATE INDEX IF NOT EXISTS model_calls_time ON model_calls(created_at);
 
 -- One decision per proposal. The UNIQUE is the last guard against two approvals
 CREATE TABLE IF NOT EXISTS approvals (

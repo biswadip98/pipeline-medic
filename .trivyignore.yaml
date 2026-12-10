@@ -154,6 +154,24 @@ vulnerabilities:
     statement: dev-only local database bound to 127.0.0.1, never deployed; fixed upstream in Debian (glibc 2.36-9+deb12u15), waiting for an image rebuild
     expired_at: 2027-01-10
 
+# Added 2026-12-10 (D54). Go modules inside the Grafana image (the optional "metrics"
+# profile). Scoped to Grafana's own files, so no other image can use these entries.
+  - id: CVE-2026-137181
+    paths:
+      - usr/share/grafana/bin/grafana
+    statement: local-only on 127.0.0.1, optional profile never started in CI or deployed; fixed in newer Grafana releases
+    expired_at: 2027-01-10
+  - id: CVE-2026-21728
+    paths:
+      - usr/share/grafana/data/plugins-bundled/tempo/*
+    statement: local-only on 127.0.0.1, optional profile never started in CI or deployed; fixed in newer Grafana releases
+    expired_at: 2027-01-10
+  - id: CVE-2026-28377
+    paths:
+      - usr/share/grafana/data/plugins-bundled/tempo/*
+    statement: local-only on 127.0.0.1, optional profile never started in CI or deployed; fixed in newer Grafana releases
+    expired_at: 2027-01-10
+
 # The Phoenix image (D51). Trivy's secret scanner reads a docstring in the Anthropic
 # SDK that Phoenix ships (`{*****}` where a name is hidden) as a GCP service-account
 # key. It is not a key, and only these files are named: a real secret anywhere else

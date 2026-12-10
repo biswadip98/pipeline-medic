@@ -220,6 +220,7 @@ def test_the_schema_can_be_created_twice(database_url: str) -> None:
         "audit_log",
         "executions",
         "incidents",
+        "model_calls",
         "proposals",
         "sessions",
         "users",

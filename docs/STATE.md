@@ -3,8 +3,7 @@
 **Current milestone:** M7 Observability (Phoenix traces, token/cost panel)
 
 ## First steps
-- Record tokens and cost per model call next to the call ledger (`agent/src/agent/budget.py`)
-- Show tokens and cost per incident in the dashboard
+- Restart `make api` (an API started before M7-2 has no `/metrics`) and look at the Ops page and `make grafana` with real incidents; M7-2 was checked with seeded rows and an empty dev database
 - Look at a real `medic diagnose` trace in Phoenix (`make traces`) with the real model; M7-1 was checked with the fake GitHub and a scripted model
 - Check the first CI run of the trivy scan on the Phoenix image (D51)
 
@@ -99,6 +98,13 @@
   - Checked live: a run's 18 spans reached Phoenix with kinds and token counts; trivy on the Phoenix image has only false positives in the secret scan, now accepted in `.trivyignore.yaml`
 
 - Dependabot no longer covers Python (D53): `make deps-upgrade` monthly by hand; first run due around 2027-01-10. Re-add the uv entry when dependabot-core #17212 ships
+
+- M7-2 Metrics (D54)
+  - Per incident: model calls, tokens in/out, time and estimated cost (`model_calls` table, price table `agent/src/agent/model_prices.json`; Groq is $0, a model with no price is "unpriced", not free); shown on the incident page
+  - Ops page (`/ops`, every signed-in role): incidents by status, MTTR, waiting for approval, approval to resolved, fix and escalation rate, calls today against the 50/day cap, tokens per day; plain HTML charts with the numbers beside them
+  - `GET /metrics` (Prometheus text, 127.0.0.1 only, no proxy headers) with counters and histograms for the same numbers
+  - Grafana + Prometheus in `docker-compose.yml` (profile `metrics`, local only), dashboard file `infra/metrics/grafana/dashboards/pipelinemedic-ops.json`; `make grafana`
+  - Checked live: Prometheus scraped the API through `host.docker.internal` and all 19 dashboard queries ran. The process that listens on port 8000 here (started 7 Dec) was not touched, so Prometheus is set to 8000 but was tested on 8010
 
 ## Backlog
 - Pre-flight check: test a proposed fix in a sandbox before showing it to the approver; never auto-format after approval (hash binding)

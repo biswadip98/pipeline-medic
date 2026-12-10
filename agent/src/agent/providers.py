@@ -49,6 +49,7 @@ class MockProvider:
     """A fixed answer, with no network. Used by default and in tests."""
 
     model = "mock"
+    label = "mock"
     last_usage: Usage | None = None
 
     def complete(self, messages: list[Message]) -> str:

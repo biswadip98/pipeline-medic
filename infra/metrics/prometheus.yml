@@ -1,0 +1,10 @@
+# Local only (D54). Reads the API's /metrics, which answers 127.0.0.1 only. From a
+# container, Docker Desktop (Mac, Windows) delivers host.docker.internal as a
+# loopback connection; on Linux the API refuses it, so use the traces/Ops page there.
+global:
+  scrape_interval: 15s
+scrape_configs:
+  - job_name: pipelinemedic
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["host.docker.internal:8000"]

@@ -17,7 +17,7 @@ from mcp_server.access import PROJECT_ROOT, Allowlist
 from mcp_server.redact import redact
 from mcp_server.server import GuardedServer
 
-from agent import guardrail, tracing
+from agent import guardrail, tracing, usage
 from agent.evidence import Evidence, EvidenceError, call_tool, collect, head_commit
 from agent.flaky import MESSAGE as FLAKY
 from agent.flaky import looks_flaky
@@ -201,6 +201,7 @@ class Steps:
             "pr": state["pr"],
             "head_sha": state.get("head_sha"),
             "trace_id": state.get("trace_id") or None,
+            "model_calls": usage.as_records(usage.snapshot()),
             "time": now.isoformat(),
             "outcome": state["outcome"],
             "reason": state["reason"],
@@ -288,8 +289,9 @@ def diagnose(pr_number: int, deps: Deps) -> State:
     with (
         tracing_context(enabled=False),
         tracing.span("agent.diagnose", "AGENT", **{"agent.pr": pr_number}) as span,
+        usage.collecting(),
     ):
-        # One trace per run. Given to the graph, so no step has to look it up
+        # One trace per run, given to the graph so no step has to look it up
         state: State = build_graph(deps).invoke(
             {"pr": pr_number, "trace_id": tracing.current_trace_id() or ""}
         )

@@ -96,8 +96,77 @@ export interface Execution {
   updated_at: string;
 }
 
+export interface ModelCall {
+  id: number;
+  proposal_id: string;
+  provider: string;
+  model: string;
+  attempt: number;
+  ok: boolean;
+  prompt_tokens: number | null;
+  completion_tokens: number | null;
+  latency_ms: number;
+  // Estimated from the price table; null when the model has no price
+  cost_usd: number | null;
+  created_at: string;
+}
+
+export interface Usage {
+  calls: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  latency_ms: number;
+  cost_usd: number | null;
+  unpriced_calls: number;
+}
+
+export interface DurationStat {
+  count: number;
+  mean: number | null;
+  median: number | null;
+  p90: number | null;
+}
+
+export interface OpsSummary {
+  generated_at: string;
+  incidents: { total: number; by_status: Record<string, number> };
+  durations_seconds: {
+    mttr: DurationStat;
+    approval_wait: DurationStat;
+    approval_to_resolved: DurationStat;
+  };
+  rates: {
+    resolved: number;
+    over: number;
+    fix_rate: number | null;
+    escalated: number;
+    diagnosed: number;
+    escalation_rate: number | null;
+  };
+  model: {
+    calls_today: number;
+    daily_cap: number;
+    per_incident_cap: number;
+    totals: {
+      calls: number;
+      prompt_tokens: number;
+      completion_tokens: number;
+      cost_usd: number | null;
+      unpriced_calls: number;
+    };
+    tokens_per_day: {
+      date: string;
+      prompt_tokens: number;
+      completion_tokens: number;
+      calls: number;
+    }[];
+  };
+}
+
 export interface IncidentDetail extends IncidentSummary {
   proposals: ProposalRecord[];
+  model_calls: ModelCall[];
+  usage: Usage;
   decisions: Decision[];
   execution: Execution | null;
 }
