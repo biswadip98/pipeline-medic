@@ -138,7 +138,7 @@ jobs:
         with:
           persist-credentials: false
       - id: list
-        run: echo "list=$(docker compose config --images | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
+        run: echo "list=$(docker compose --profile '*' config --images | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
 
   trivy-image:
     needs: images

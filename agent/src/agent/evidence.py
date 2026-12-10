@@ -1,10 +1,13 @@
 """Gather what is known about a failed PR, through the MCP tools and nothing else."""
 
 import asyncio
+import json
 from dataclasses import dataclass, field
 
 from mcp import Client
 from mcp_server.server import GuardedServer
+
+from agent import tracing
 
 MAX_FILES = 8
 MAX_FILE_CHARS = 20_000
@@ -25,7 +28,14 @@ def call_tool(server: GuardedServer, name: str, **arguments: object) -> str:
             result = await client.call_tool(name, arguments)
         return result.is_error, "".join(block.text for block in result.content)
 
-    failed, text = asyncio.run(run())
+    # The arguments (a PR number, a path) are traced; the result only by its size
+    with tracing.span(
+        f"mcp.{name}",
+        "TOOL",
+        **{"tool.name": name, "input.value": json.dumps(arguments)},
+    ) as span:
+        failed, text = asyncio.run(run())
+        tracing.set_attrs(span, **{"output.length": len(text), "tool.error": failed})
     if failed:
         raise EvidenceError(f"{name}: {text}")
     return text

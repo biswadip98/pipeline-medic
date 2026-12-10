@@ -234,10 +234,21 @@ key, memory contents, and secrets in logs and files.
   refused, and a canary placed in `case.json` never reaches the prompt
   (`evals/tests/test_allowlist.py`).
 
+- Tests scan every runbook, the system prompt and the retry prompt with our own
+  redaction rules (a text `redact` would change holds a secret-shaped value), check
+  that the scan sees each of the 9 secret shapes we know (a canary, so silence means
+  something), and check the memory text and what the executor really stores
+  (`tests/redteam/test_hidden_context.py`).
+- Traces are hidden context too: spans are redacted twice (when set, and in the
+  exporter), carry arguments and scores but not tool results, runbook text or memory
+  text, and go only to a Phoenix on this machine (D51; `agent/tests/test_tracing.py`
+  checks the bytes sent to a local receiver).
+
 **Known gap.** Nothing stops the model from repeating its prompt in a reply. That is
-accepted because the prompt holds nothing secret; if a secret is ever put in a
-runbook or in memory, this rule is broken and no test would notice. A test that scans
-`runbooks/` and the system prompt for secret patterns is not written yet.
+accepted because the prompt holds nothing secret. The scan is pattern based like the
+redaction itself: a secret in a shape it does not know passes it. Traces keep the
+prompt and the reply (redacted, cut to 4,000 characters) in a local Phoenix volume
+with no login, so whoever uses the machine can read them (D51).
 
 ### LLM09 Vector and Embedding Weaknesses
 

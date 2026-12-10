@@ -41,6 +41,8 @@ class ProposalOut(BaseModel):
     files_read: list[str]
     # What memory offered while diagnosing (D41): hints, scored, with the incident they came from
     past_incidents: list[dict[str, Any]] = []
+    # The agent run's trace in Phoenix (`make traces`); None for runs before D51
+    trace_id: str | None = None
     created_at: datetime
     # When the window to approve this proposal ends, and whether it already has
     expires_at: datetime | None = None

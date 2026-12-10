@@ -3,7 +3,7 @@ PYTHON := 3.12
 RUFF := uvx ruff@0.17.6
 
 .DEFAULT_GOAL := help
-.PHONY: help lint test db-up db-down index retrieval eval eval-live api ui
+.PHONY: help lint test db-up db-down index retrieval eval eval-live api ui traces traces-down
 
 help: ## Show available commands
 	@grep -E '^[a-z-]+:.*## ' Makefile | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -50,6 +50,15 @@ eval-live: ## Score the agent with the real model and re-record its answers
 # 127.0.0.1 only: tokens and sessions, but plain HTTP; never open this to a network
 api: db-up ## Start the API on http://127.0.0.1:8000 (docs at /docs)
 	uv run uvicorn backend.app:create_app --factory --host 127.0.0.1 --port 8000
+
+# Phoenix listens on 127.0.0.1 only and sends nothing out (D51). Run `medic diagnose`
+# (or `make api`) afterwards: traces are sent only when Phoenix is already running
+traces: ## Start Phoenix (trace viewer) and open it on http://127.0.0.1:6006
+	docker compose --profile traces up -d --wait phoenix
+	@open http://127.0.0.1:6006 2>/dev/null || xdg-open http://127.0.0.1:6006 2>/dev/null || echo "Open http://127.0.0.1:6006"
+
+traces-down: ## Stop Phoenix (the traces are kept)
+	docker compose --profile traces stop phoenix
 
 # npm ci installs exactly what package-lock.json says
 frontend/node_modules: frontend/package-lock.json

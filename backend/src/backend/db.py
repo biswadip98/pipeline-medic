@@ -108,6 +108,10 @@ ALTER TABLE proposals ADD CONSTRAINT proposals_status_check CHECK (status IN {PR
 ALTER TABLE proposals ADD COLUMN IF NOT EXISTS signature text;
 ALTER TABLE proposals ADD COLUMN IF NOT EXISTS past_incidents jsonb NOT NULL DEFAULT '[]';
 
+-- The id of the agent run's trace in Phoenix (D51). Not part of what an approval
+-- binds to: looking at a trace never changes what was proposed
+ALTER TABLE proposals ADD COLUMN IF NOT EXISTS trace_id text;
+
 -- Who asked for this agent run. A re-run can be asked by someone else than the
 -- incident's creator, and four-eyes must hold for them too
 ALTER TABLE proposals ADD COLUMN IF NOT EXISTS requested_by uuid REFERENCES users(id);

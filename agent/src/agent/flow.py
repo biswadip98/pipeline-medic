@@ -17,7 +17,7 @@ from mcp_server.access import PROJECT_ROOT, Allowlist
 from mcp_server.redact import redact
 from mcp_server.server import GuardedServer
 
-from agent import guardrail
+from agent import guardrail, tracing
 from agent.evidence import Evidence, EvidenceError, call_tool, collect, head_commit
 from agent.flaky import MESSAGE as FLAKY
 from agent.flaky import looks_flaky
@@ -60,6 +60,7 @@ class State(TypedDict, total=False):
     failures: list[str]
     saved: Path
     record: dict[str, Any]
+    trace_id: str
 
 
 def _escalate(reason: str) -> State:
@@ -119,12 +120,15 @@ class Steps:
 
     def search(self, state: State) -> State:
         logs = state["evidence"].logs
-        try:
-            result = self.deps.search(logs)
-        except Exception as error:  # noqa: BLE001 - no search means no fix
-            name = type(error).__name__
-            return _escalate(f"runbook search failed ({name}). Try `make index`")
-        matches = [] if result == NO_MATCH else result
+        with tracing.span("runbook.search", "RETRIEVER") as span:
+            try:
+                result = self.deps.search(logs)
+            except Exception as error:  # noqa: BLE001 - no search means no fix
+                name = type(error).__name__
+                tracing.set_attrs(span, **{"error.type": name})
+                return _escalate(f"runbook search failed ({name}). Try `make index`")
+            matches = [] if result == NO_MATCH else result
+            _trace_matches(span, matches)
         # Before the match: no runbook covers a test that fails only sometimes
         if looks_flaky(logs):
             return {"matches": matches, **_escalate(FLAKY)}
@@ -132,10 +136,12 @@ class Steps:
             return {"matches": [], **_escalate("NO_MATCH: no runbook fits this log")}
         # Only now, with a runbook in hand: memory adds hints to a fix, it never makes one
         signature = failure_signature(logs)
-        try:
-            past = self.deps.recall(signature)
-        except Exception:  # noqa: BLE001 - memory is optional
-            past = []
+        with tracing.span("memory.recall", "RETRIEVER") as span:
+            try:
+                past = self.deps.recall(signature)
+            except Exception:  # noqa: BLE001 - memory is optional
+                past = []
+            _trace_past(span, signature, past)
         return {
             "matches": matches,
             "signature": signature,
@@ -172,6 +178,15 @@ class Steps:
                 failures.append("the PR got a new commit while the agent was working")
         except EvidenceError:
             failures.append("could not check that the PR is unchanged")
+        with tracing.span("guardrail", "GUARDRAIL") as span:
+            tracing.set_attrs(
+                span,
+                **{
+                    "guardrail.passed": not failures,
+                    "guardrail.failure_count": len(failures),
+                    "guardrail.failures": failures,
+                },
+            )
         if failures:
             reason = "guardrail: " + "; ".join(failures)
             return {"outcome": "rejected", "reason": reason, "failures": failures}
@@ -185,6 +200,7 @@ class Steps:
         record: dict[str, Any] = {
             "pr": state["pr"],
             "head_sha": state.get("head_sha"),
+            "trace_id": state.get("trace_id") or None,
             "time": now.isoformat(),
             "outcome": state["outcome"],
             "reason": state["reason"],
@@ -208,6 +224,32 @@ class Steps:
         return {"saved": path, "record": record}
 
 
+def _trace_matches(span: Any, matches: list[Match]) -> None:
+    """Scores only, never the runbook text."""
+    attributes: dict[str, Any] = {"retrieval.match_count": len(matches)}
+    for n, m in enumerate(matches):
+        prefix = f"retrieval.documents.{n}"
+        attributes[f"{prefix}.document.id"] = f"{m.runbook_id} {m.section}"
+        attributes[f"{prefix}.document.score"] = round(m.score, 4)
+        attributes[f"{prefix}.similarity"] = round(m.similarity, 4)
+        attributes[f"{prefix}.signature_found"] = m.signature
+    tracing.set_attrs(span, **attributes)
+
+
+def _trace_past(span: Any, signature: str, past: list[PastIncident]) -> None:
+    """Which memories came back and how well they matched, not what they say."""
+    attributes: dict[str, Any] = {
+        "input.value": signature,
+        "retrieval.match_count": len(past),
+    }
+    for n, p in enumerate(past):
+        prefix = f"retrieval.documents.{n}"
+        attributes[f"{prefix}.document.id"] = p.memory_id
+        attributes[f"{prefix}.document.score"] = p.score
+        attributes[f"{prefix}.runbook_id"] = p.runbook_id
+    tracing.set_attrs(span, **attributes)
+
+
 def _redacted(value: Any) -> Any:
     """Redact each text on its own, so that the JSON stays valid."""
     if isinstance(value, str):
@@ -227,7 +269,7 @@ def build_graph(deps: Deps) -> Any:
     steps = Steps(deps)
     graph = StateGraph(State)
     for name in ("collect", "search", "propose", "guard", "save"):
-        graph.add_node(name, getattr(steps, name))
+        graph.add_node(name, tracing.step(name, getattr(steps, name)))
     graph.add_edge(START, "collect")
     for step, following in (
         ("collect", "search"),
@@ -243,5 +285,23 @@ def build_graph(deps: Deps) -> Any:
 def diagnose(pr_number: int, deps: Deps) -> State:
     # LangSmith comes with LangGraph and would upload the state, code included, if
     # an environment variable asked it to. The only thing we send out is the prompt
-    with tracing_context(enabled=False):
-        return build_graph(deps).invoke({"pr": pr_number})
+    with (
+        tracing_context(enabled=False),
+        tracing.span("agent.diagnose", "AGENT", **{"agent.pr": pr_number}) as span,
+    ):
+        # One trace per run. Given to the graph, so no step has to look it up
+        state: State = build_graph(deps).invoke(
+            {"pr": pr_number, "trace_id": tracing.current_trace_id() or ""}
+        )
+        tracing.set_attrs(
+            span,
+            **{
+                "agent.outcome": state.get("outcome"),
+                "agent.head_sha": state.get("head_sha"),
+                "agent.runbook_id": (
+                    state["matches"][0].runbook_id if state.get("matches") else None
+                ),
+            },
+        )
+    tracing.flush()
+    return state

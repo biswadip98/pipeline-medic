@@ -3,11 +3,10 @@
 **Current milestone:** M7 Observability (Phoenix traces, token/cost panel)
 
 ## First steps
-- Run Phoenix locally (a container in `docker-compose.yml`, image pinned by digest) and send it traces from one `medic diagnose` run
-- Trace each agent step (collect, search, propose, guard) with its duration; keep prompts and logs redacted before they leave the process (R2) and check no secret reaches a trace
 - Record tokens and cost per model call next to the call ledger (`agent/src/agent/budget.py`)
 - Show tokens and cost per incident in the dashboard
-- Decide, with a test, what the traces may hold (D-number) and add Phoenix to the security scans
+- Look at a real `medic diagnose` trace in Phoenix (`make traces`) with the real model; M7-1 was checked with the fake GitHub and a scripted model
+- Check the first CI run of the trivy scan on the Phoenix image (D51)
 
 ## Done
 - M0 Setup + memory system
@@ -91,6 +90,13 @@
 
 - M6-5 `SECURITY.md`: threat model mapped to the OWASP Top 10 for LLM Applications 2026, with the control (file + test) and known gaps for each risk, and the four bugs found on the way (two red-team holes, the torn read, the npm lockfile bug). LLM08 (Hidden Context Exposure) confirmed by the maintainer as the widened System Prompt Leakage; a second section maps the OWASP Top 10 for Agentic Applications (ASI01 to ASI10, titles only read). Gap noted: no test yet scans runbooks and the system prompt for secrets
 - M6 Security tests + evals in CI: red team (M6-1), log search (M6-2), scanners (M6-3), evals (M6-4), threat model (M6-5)
+
+- M7-1 Traces and LLM08 tests (D51)
+  - Phoenix 22.3 in `docker-compose.yml` (profile `traces`, 127.0.0.1 only, telemetry off, pinned by digest); `make traces` / `make traces-down`
+  - `agent/src/agent/tracing.py`: one trace per run with spans for steps, MCP calls, runbook search (scores), memory recall, the model call (name, tokens, latency) and the guardrail; redacted twice; only a local Phoenix; the agent works without it
+  - `proposals.trace_id`, in the API and the CLI summary
+  - `tests/redteam/test_hidden_context.py`: no secret pattern in runbooks, prompts or memories (closes the LLM08 gap in `SECURITY.md`)
+  - Checked live: a run's 18 spans reached Phoenix with kinds and token counts; trivy on the Phoenix image has only false positives in the secret scan, now accepted in `.trivyignore.yaml`
 
 ## Backlog
 - Pre-flight check: test a proposed fix in a sandbox before showing it to the approver; never auto-format after approval (hash binding)

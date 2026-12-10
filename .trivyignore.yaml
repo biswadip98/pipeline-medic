@@ -145,3 +145,27 @@ vulnerabilities:
       - usr/local/bin/gosu
     statement: Go standard library inside gosu, which only drops privileges when the container starts; it is not reachable from the network
     expired_at: 2027-03-07
+
+# Added 2026-12-10 (D52). Debian packages in the pgvector image, published after D46.
+  - id: CVE-2026-53613
+    statement: dev-only local database bound to 127.0.0.1, never deployed; fixed upstream in Debian (util-linux 2.38.1-5+deb12u4), waiting for an image rebuild
+    expired_at: 2027-01-10
+  - id: CVE-2026-136270
+    statement: dev-only local database bound to 127.0.0.1, never deployed; fixed upstream in Debian (glibc 2.36-9+deb12u15), waiting for an image rebuild
+    expired_at: 2027-01-10
+
+# The Phoenix image (D51). Trivy's secret scanner reads a docstring in the Anthropic
+# SDK that Phoenix ships (`{*****}` where a name is hidden) as a GCP service-account
+# key. It is not a key, and only these files are named: a real secret anywhere else
+# in the image still fails.
+secrets:
+  - id: gcp-service-account
+    paths:
+      - /phoenix/.venv/lib/python3.13/site-packages/anthropic/resources/beta/agents/agents.py
+      - /phoenix/.venv/lib/python3.13/site-packages/anthropic/types/beta/agent_create_params.py
+      - /phoenix/.venv/lib/python3.13/site-packages/anthropic/types/beta/agent_update_params.py
+      - /phoenix/.venv/lib/python3.13/site-packages/anthropic/types/beta/beta_managed_agents_agent.py
+      - /phoenix/.venv/lib/python3.13/site-packages/anthropic/types/beta/beta_managed_agents_session_agent.py
+      - /phoenix/.venv/lib/python3.13/site-packages/anthropic/types/beta/beta_managed_agents_session_thread_agent.py
+    statement: Docstring in the Anthropic SDK inside the Phoenix image, not a key
+    expired_at: 2027-03-07
