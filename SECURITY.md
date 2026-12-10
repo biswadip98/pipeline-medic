@@ -140,8 +140,10 @@ embedding model, and the model provider.
 **Controls (D46).** `.github/workflows/security.yml` on every PR, on `main`, weekly
 and by hand: gitleaks (history), pip-audit, npm audit, semgrep, trivy (repository and
 every compose image). Actions are pinned to commit SHAs; the database image is pinned
-by digest. Dependabot opens update PRs and a person reviews each one (D47); updates
-are never merged automatically. Lockfiles are made by tools, never written by the
+by digest. Dependabot opens update PRs for Actions, npm and the compose images, and a person
+reviews each one (D47); updates are never merged automatically. Python is not in
+Dependabot (D53): pip-audit fails the weekly run on a known vulnerability, and a
+person runs `make deps-upgrade` monthly. Lockfiles are made by tools, never written by the
 model (`agent/src/agent/guardrail.py`, `test_lockfiles_are_blocked`).
 
 **Known gaps.** 33 upstream findings in the third-party database image are accepted
