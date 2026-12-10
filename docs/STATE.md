@@ -98,6 +98,8 @@
   - `tests/redteam/test_hidden_context.py`: no secret pattern in runbooks, prompts or memories (closes the LLM08 gap in `SECURITY.md`)
   - Checked live: a run's 18 spans reached Phoenix with kinds and token counts; trivy on the Phoenix image has only false positives in the secret scan, now accepted in `.trivyignore.yaml`
 
+- Dependabot no longer covers Python (D53): `make deps-upgrade` monthly by hand; first run due around 2027-01-10. Re-add the uv entry when dependabot-core #17212 ships
+
 ## Backlog
 - Pre-flight check: test a proposed fix in a sandbox before showing it to the approver; never auto-format after approval (hash binding)
 

@@ -9,13 +9,8 @@ updates:
     groups:
       actions:
         patterns: ["*"]
-  - package-ecosystem: uv
-    directory: /
-    schedule:
-      interval: weekly
-    groups:
-      python:
-        patterns: ["*"]
+  # No Python (uv) entry: our repo is a uv workspace and Dependabot cannot resolve
+  # it (D53). Python is covered by pip-audit in security.yml and `make deps-upgrade`
   - package-ecosystem: npm
     directory: /frontend
     schedule:

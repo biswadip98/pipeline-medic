@@ -3,7 +3,7 @@ PYTHON := 3.12
 RUFF := uvx ruff@0.17.6
 
 .DEFAULT_GOAL := help
-.PHONY: help lint test db-up db-down index retrieval eval eval-live api ui traces traces-down
+.PHONY: help lint test deps-upgrade db-up db-down index retrieval eval eval-live api ui traces traces-down
 
 help: ## Show available commands
 	@grep -E '^[a-z-]+:.*## ' Makefile | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -25,6 +25,12 @@ test: frontend/node_modules ## Run Python tests with pytest, and the dashboard t
 		uvx --python $(PYTHON) pytest; \
 	fi
 	cd frontend && npm test
+
+# Monthly, by hand (D53). Review the diff of uv.lock, then commit it on a branch.
+# Upgrades only what pyproject.toml's version ranges allow
+deps-upgrade: frontend/node_modules ## Upgrade Python packages in uv.lock, then run the tests
+	uv lock --upgrade
+	$(MAKE) test
 
 db-up: ## Start the local Postgres with pgvector
 	docker compose up -d --wait db
