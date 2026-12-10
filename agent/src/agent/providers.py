@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import ClassVar, Protocol
 
 import httpx
@@ -13,6 +14,25 @@ GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 TIMEOUT_SECONDS = 60.0
 
 Message = dict[str, str]
+
+
+@dataclass(frozen=True)
+class Usage:
+    """Tokens the service says a call used."""
+
+    prompt: int
+    completion: int
+
+
+def _usage(body: object) -> Usage | None:
+    usage = body.get("usage") if isinstance(body, dict) else None
+    if not isinstance(usage, dict):
+        return None
+    prompt, completion = usage.get("prompt_tokens"), usage.get("completion_tokens")
+    # bool is an int in Python; a service sending true is not sending a count
+    if all(type(n) is int and n >= 0 for n in (prompt, completion)):
+        return Usage(prompt, completion)
+    return None
 
 
 class ProviderError(Exception):
@@ -27,6 +47,9 @@ class Provider(Protocol):
 
 class MockProvider:
     """A fixed answer, with no network. Used by default and in tests."""
+
+    model = "mock"
+    last_usage: Usage | None = None
 
     def complete(self, messages: list[Message]) -> str:
         return escalation("mock provider: no model was asked").model_dump_json()
@@ -57,8 +80,11 @@ class ChatProvider:
         self._api_key = api_key
         self.model = model
         self._transport = transport
+        # Set by each call, read by the tracing code. None when not given
+        self.last_usage: Usage | None = None
 
     def complete(self, messages: list[Message]) -> str:
+        self.last_usage = None
         try:
             with httpx.Client(
                 transport=self._transport, timeout=TIMEOUT_SECONDS
@@ -75,9 +101,11 @@ class ChatProvider:
         if response.status_code != 200:
             raise ProviderError(f"{self.label} returned HTTP {response.status_code}")
         try:
-            content = response.json()["choices"][0]["message"]["content"]
+            body = response.json()
+            content = body["choices"][0]["message"]["content"]
         except (ValueError, LookupError, TypeError) as error:
             raise ProviderError(f"{self.label} reply had no message") from error
+        self.last_usage = _usage(body)
         if not isinstance(content, str):
             raise ProviderError(f"{self.label} reply had no message")
         return content

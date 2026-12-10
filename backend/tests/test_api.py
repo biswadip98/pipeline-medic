@@ -41,6 +41,23 @@ def test_creating_an_incident_runs_the_agent_and_stores_the_proposal(
     assert len(proposal["diff_sha256"]) == 64
 
 
+def test_the_trace_id_of_the_agent_run_is_kept_on_the_proposal(
+    make: Callable[..., TestClient],
+) -> None:
+    trace_id = "ab" * 16
+    with make(Agent(record(trace_id=trace_id))) as client:
+        incident = client.get(f"/incidents/{create(client)}").json()
+    assert incident["proposals"][0]["trace_id"] == trace_id
+
+
+def test_a_run_without_a_trace_id_is_still_stored(
+    make: Callable[..., TestClient],
+) -> None:
+    with make(Agent(record())) as client:
+        incident = client.get(f"/incidents/{create(client)}").json()
+    assert incident["proposals"][0]["trace_id"] is None
+
+
 @pytest.mark.parametrize("outcome", ["proposed", "escalated", "rejected"])
 def test_every_outcome_is_kept(make: Callable[..., TestClient], outcome: str) -> None:
     with make(Agent(record(outcome))) as client:

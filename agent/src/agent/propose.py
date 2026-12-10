@@ -4,12 +4,14 @@ import json
 import logging
 import os
 import re
+import time
 from collections.abc import Mapping
 from pathlib import Path
 
 from dotenv import dotenv_values
 from pydantic import ValidationError
 
+from agent import tracing
 from agent.budget import BudgetExceeded, CallLedger
 from agent.proposal import Proposal, escalation
 from agent.providers import (
@@ -74,15 +76,47 @@ def parse_reply(reply: str) -> Proposal:
     return Proposal.model_validate_json(fenced.group(1) if fenced else reply)
 
 
+def _complete(provider: Provider, messages: list[Message], attempt: int) -> str:
+    """One model call, as one span: model, tokens in and out, time, what was said."""
+    model = str(getattr(provider, "model", type(provider).__name__))
+    started = time.monotonic()
+    with tracing.span(
+        "llm.complete",
+        "LLM",
+        **{
+            "llm.model_name": model,
+            "llm.attempt": attempt,
+            "input.value": messages[-1]["content"],
+        },
+    ) as span:
+        try:
+            reply = provider.complete(messages)
+        finally:
+            usage = getattr(provider, "last_usage", None)
+            tracing.set_attrs(
+                span,
+                **{
+                    "llm.latency_ms": round((time.monotonic() - started) * 1000),
+                    "llm.token_count.prompt": usage.prompt if usage else None,
+                    "llm.token_count.completion": usage.completion if usage else None,
+                    "llm.token_count.total": (
+                        usage.prompt + usage.completion if usage else None
+                    ),
+                },
+            )
+        tracing.set_attrs(span, **{"output.value": reply})
+        return reply
+
+
 def ask(provider: Provider, evidence: str) -> Proposal:
     messages: list[Message] = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": evidence},
     ]
     failure = ""
-    for _ in range(ATTEMPTS):
+    for attempt in range(1, ATTEMPTS + 1):
         try:
-            reply = provider.complete(messages)
+            reply = _complete(provider, messages, attempt)
             return parse_reply(reply)
         except BudgetExceeded as error:
             # Asking again cannot help, and the reason is for the human to read

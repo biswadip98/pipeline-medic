@@ -11,6 +11,7 @@ from mcp_server.github import GhCli
 from mcp_server.redact import redact
 from mcp_server.server import build_server
 
+from agent import tracing
 from agent.budget import CallLedger
 from agent.flow import Deps, State, diagnose
 from agent.memory.mem0_store import real_memories
@@ -26,6 +27,7 @@ _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 
 def build_deps() -> Deps:
     settings = load_settings()
+    tracing.setup(settings)
     allowlist = Allowlist.from_env()
 
     def find(log: str) -> list[Match] | Literal["NO_MATCH"]:
@@ -49,6 +51,7 @@ def summary(state: State) -> str:
     lines = [
         f"PR #{state['pr']}: {state['outcome'].upper()}",
         f"Commit: {state.get('head_sha') or 'unknown'}",
+        f"Trace: {state.get('trace_id') or 'none'}",
         f"Runbook: {matches[0].runbook_id if matches else 'none'}",
         f"Reason: {state['reason']}",
     ]

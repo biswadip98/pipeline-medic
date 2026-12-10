@@ -19,5 +19,36 @@ services:
       timeout: 3s
       retries: 30
 
+  # Arize Phoenix: where traces of agent runs are looked at (M7, D51). Started by
+  # `make traces`, not by `make db-up`, so tests and CI never need it
+  phoenix:
+    # Pinned by digest, like the database. The nonroot variant runs as an
+    # unprivileged user
+    image: arizephoenix/phoenix:version-22.3.0-nonroot@sha256:ed4966c7d854956c8abed7ee5c3f1538a1d01a61838d7cd40aa0e1b98c31d3ba
+    profiles: ["traces"]
+    environment:
+      # No call to the internet on its own: no web fonts, no usage pixels, no
+      # price list download, no hosted assistant. Traces never leave this machine
+      PHOENIX_ALLOW_EXTERNAL_RESOURCES: "false"
+      PHOENIX_TELEMETRY_ENABLED: "false"
+      PHOENIX_DISABLE_MODEL_COST_AUTO_UPDATE: "true"
+      PHOENIX_DISABLE_AGENT_ASSISTANT: "true"
+      # Inside the container Phoenix listens on every address, so it would switch
+      # login on and want a long-lived key. The port below is published on
+      # 127.0.0.1 only, which is the protection here, like the database above
+      PHOENIX_ENABLE_AUTH: "false"
+    ports:
+      # The UI and the OTLP/HTTP receiver, on this machine only. The gRPC port
+      # (4317) is not published
+      - "127.0.0.1:6006:6006"
+    volumes:
+      - phoenix-data:/home/nonroot
+    healthcheck:
+      test: ["CMD", "/usr/bin/python3.13", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:6006/healthz', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
 volumes:
   db-data:
+  phoenix-data:

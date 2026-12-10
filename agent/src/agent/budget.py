@@ -14,7 +14,7 @@ from pathlib import Path
 
 from mcp_server.access import PROJECT_ROOT
 
-from agent.providers import Message, Provider, ProviderError
+from agent.providers import Message, Provider, ProviderError, Usage
 
 MAX_CALLS_PER_INCIDENT = 3
 MAX_CALLS_PER_DAY = 50
@@ -84,6 +84,15 @@ class _Counted:
         self._provider = provider
         self._ledger = ledger
         self._incident = incident
+
+    # What the tracing code reads; it does not matter that a call is counted
+    @property
+    def model(self) -> str:
+        return str(getattr(self._provider, "model", type(self._provider).__name__))
+
+    @property
+    def last_usage(self) -> Usage | None:
+        return getattr(self._provider, "last_usage", None)
 
     def complete(self, messages: list[Message]) -> str:
         self._ledger.reserve(self._incident)
