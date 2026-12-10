@@ -81,7 +81,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "pipelinemedic_fix_rate",
+          "expr": "max(pipelinemedic_fix_rate)",
           "legendFormat": ""
         }
       ],
@@ -123,7 +123,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "pipelinemedic_escalation_rate",
+          "expr": "max(pipelinemedic_escalation_rate)",
           "legendFormat": ""
         }
       ],
@@ -165,7 +165,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "pipelinemedic_model_calls_today / pipelinemedic_model_calls_daily_cap",
+          "expr": "max(pipelinemedic_model_calls_today) / max(pipelinemedic_model_calls_daily_cap)",
           "legendFormat": ""
         }
       ],
@@ -224,7 +224,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(pipelinemedic_model_cost_usd_total)",
+          "expr": "sum(pipelinemedic_model_cost_usd_total) or vector(0)",
           "legendFormat": ""
         }
       ],
@@ -282,7 +282,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "pipelinemedic_mttr_seconds_sum / pipelinemedic_mttr_seconds_count",
+          "expr": "sum(pipelinemedic_mttr_seconds_sum) / sum(pipelinemedic_mttr_seconds_count)",
           "legendFormat": "mean"
         }
       ],
@@ -341,7 +341,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "pipelinemedic_approval_wait_seconds_sum / pipelinemedic_approval_wait_seconds_count",
+          "expr": "sum(pipelinemedic_approval_wait_seconds_sum) / sum(pipelinemedic_approval_wait_seconds_count)",
           "legendFormat": "mean"
         }
       ],
@@ -400,7 +400,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "pipelinemedic_approval_to_resolved_seconds_sum / pipelinemedic_approval_to_resolved_seconds_count",
+          "expr": "sum(pipelinemedic_approval_to_resolved_seconds_sum) / sum(pipelinemedic_approval_to_resolved_seconds_count)",
           "legendFormat": "mean"
         }
       ],
@@ -547,7 +547,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "pipelinemedic_model_calls_today",
+          "expr": "max(pipelinemedic_model_calls_today)",
           "legendFormat": "today"
         },
         {
@@ -556,7 +556,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "pipelinemedic_model_calls_daily_cap",
+          "expr": "max(pipelinemedic_model_calls_daily_cap)",
           "legendFormat": "cap"
         }
       ],

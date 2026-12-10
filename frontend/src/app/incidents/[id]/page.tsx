@@ -19,7 +19,8 @@ import {
 } from "@/components/incident/sections";
 import { apiGet, getMe } from "@/lib/api";
 import { LocalTime } from "@/components/local-time";
-import { shortHash } from "@/lib/format";
+import { phoenixUrl } from "@/lib/config";
+import { shortHash, traceUrl } from "@/lib/format";
 import type { AuditEntry, IncidentDetail } from "@/lib/types";
 import Link from "next/link";
 
@@ -42,6 +43,7 @@ export default async function IncidentPage({
   // Root Cause already shows the model's reason; show this one only when it
   // says something else (for example, why an execution failed)
   const modelReason = proposal?.proposal?.reason ?? proposal?.reason;
+  const trace = traceUrl(phoenixUrl(), proposal?.trace_id);
   const showReason = incident.reason !== "" && incident.reason !== modelReason;
   return (
     <LiveIncident
@@ -72,6 +74,19 @@ export default async function IncidentPage({
           Started by <span translate="no">{incident.created_by ?? "–"}</span> at{" "}
           <LocalTime iso={incident.created_at} />, PR
           commit <span className="font-mono" translate="no">{shortHash(incident.head_sha)}</span>
+          {trace ? (
+            <>
+              {" · "}
+              <a
+                href={trace}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-sm underline underline-offset-4 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+              >
+                View trace
+              </a>
+            </>
+          ) : null}
         </p>
       </div>
       <RootCause proposal={proposal} />

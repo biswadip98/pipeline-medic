@@ -79,3 +79,10 @@ export function formatCost(usd: number | null, unpriced = 0): string {
   const text = usd === 0 ? "$0.00" : usd < 0.01 ? `$${usd.toFixed(4)}` : `$${usd.toFixed(2)}`;
   return unpriced > 0 ? `${text} + ${unpriced} unpriced` : text;
 }
+
+// Link to one trace in Phoenix. Null without a valid trace id (32 hex characters),
+// so nothing odd from the database ends up in a URL
+export function traceUrl(base: string, traceId: string | null | undefined): string | null {
+  if (!traceId || !/^[0-9a-f]{32}$/.test(traceId)) return null;
+  return `${base}/redirects/traces/${traceId}`;
+}

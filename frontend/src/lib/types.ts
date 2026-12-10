@@ -38,6 +38,8 @@ export interface ProposalRecord {
   runbook_id: string | null;
   head_sha: string;
   proposal: FixProposal | null;
+  // The agent run's trace in Phoenix; null for runs from before traces existed
+  trace_id?: string | null;
   diff_sha256: string | null;
   guardrail_failures: string[];
   matches: RunbookMatch[];
