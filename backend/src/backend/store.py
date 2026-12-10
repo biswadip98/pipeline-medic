@@ -178,6 +178,46 @@ def add_proposal(
     return row["id"]
 
 
+def add_model_calls(
+    connection: psycopg.Connection,
+    incident_id: UUID,
+    proposal_id: UUID,
+    calls: list[dict[str, Any]],
+) -> None:
+    """The agent's record of each model call (agent.usage.ModelCall)."""
+    for call in calls:
+        connection.execute(
+            "INSERT INTO model_calls (incident_id, proposal_id, provider, model,"
+            " attempt, ok, prompt_tokens, completion_tokens, latency_ms, cost_usd)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            (
+                incident_id,
+                proposal_id,
+                call["provider"],
+                call["model"],
+                call["attempt"],
+                call["ok"],
+                call["prompt_tokens"],
+                call["completion_tokens"],
+                call["latency_ms"],
+                call["cost_usd"],
+            ),
+        )
+
+
+def usage_of(calls: list[dict[str, Any]]) -> dict[str, Any]:
+    """Totals for one incident. The cost counts priced calls only and says how many were not."""
+    priced = [c["cost_usd"] for c in calls if c["cost_usd"] is not None]
+    return {
+        "calls": len(calls),
+        "prompt_tokens": sum(c["prompt_tokens"] or 0 for c in calls),
+        "completion_tokens": sum(c["completion_tokens"] or 0 for c in calls),
+        "latency_ms": sum(c["latency_ms"] for c in calls),
+        "cost_usd": float(sum(priced)) if priced else None,
+        "unpriced_calls": len(calls) - len(priced),
+    }
+
+
 def list_incidents(
     connection: psycopg.Connection, limit: int, offset: int
 ) -> list[dict[str, Any]]:
@@ -212,6 +252,13 @@ def get_incident(
     if ttl is None:
         for row in incident["proposals"]:
             row["expires_at"], row["expired"] = None, False
+    incident["model_calls"] = connection.execute(
+        "SELECT id, proposal_id, provider, model, attempt, ok, prompt_tokens,"
+        " completion_tokens, latency_ms, cost_usd::float8 AS cost_usd, created_at"
+        " FROM model_calls WHERE incident_id = %s ORDER BY id",
+        (incident_id,),
+    ).fetchall()
+    incident["usage"] = usage_of(incident["model_calls"])
     incident["decisions"] = decisions(connection, incident_id)
     incident["execution"] = connection.execute(
         "SELECT id, status, branch, pr_number, pr_url, fix_sha, ci_state, error_code,"

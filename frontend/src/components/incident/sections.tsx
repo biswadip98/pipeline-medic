@@ -22,14 +22,23 @@ import {
 import Link from "next/link";
 
 import { LocalTime } from "@/components/local-time";
-import { githubUrl, percent, shortHash } from "@/lib/format";
+import {
+  formatCost,
+  formatCount,
+  formatMillis,
+  githubUrl,
+  percent,
+  shortHash,
+} from "@/lib/format";
 import { canDecide, canRerun } from "@/lib/roles";
 import type {
   AuditEntry,
   Decision,
   Execution,
+  ModelCall,
   ProposalRecord,
   RunbookMatch,
+  Usage,
 } from "@/lib/types";
 
 function Section({
@@ -375,6 +384,69 @@ export function PastIncidents({ proposal }: { proposal: ProposalRecord | undefin
         </ul>
       )}
     </Section>
+  );
+}
+
+// What the agent's model calls used (D54). The cost is an estimate from a price table
+export function ModelUsage({ usage, calls }: { usage: Usage; calls: ModelCall[] }) {
+  return (
+    <Section
+      title="Model Usage"
+      description="Calls the agent made to the model for this incident. Cost is estimated from the price table in the agent."
+    >
+      {calls.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No model call was made.</p>
+      ) : (
+        <div className="space-y-3">
+          <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
+            <Figure label="Calls" value={formatCount(usage.calls)} />
+            <Figure label="Tokens In" value={formatCount(usage.prompt_tokens)} />
+            <Figure label="Tokens Out" value={formatCount(usage.completion_tokens)} />
+            <Figure label="Time" value={formatMillis(usage.latency_ms)} />
+            <Figure label="Est. Cost" value={formatCost(usage.cost_usd, usage.unpriced_calls)} />
+          </dl>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Model</TableHead>
+                <TableHead>Try</TableHead>
+                <TableHead>Result</TableHead>
+                <TableHead className="text-right">In</TableHead>
+                <TableHead className="text-right">Out</TableHead>
+                <TableHead className="text-right">Time</TableHead>
+                <TableHead className="text-right">Cost</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {calls.map((call) => (
+                <TableRow key={call.id} className="tabular-nums">
+                  <TableCell translate="no">{call.model}</TableCell>
+                  <TableCell>{call.attempt}</TableCell>
+                  <TableCell>{call.ok ? "Answered" : "Failed"}</TableCell>
+                  <TableCell className="text-right">
+                    {call.prompt_tokens === null ? "–" : formatCount(call.prompt_tokens)}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {call.completion_tokens === null ? "–" : formatCount(call.completion_tokens)}
+                  </TableCell>
+                  <TableCell className="text-right">{formatMillis(call.latency_ms)}</TableCell>
+                  <TableCell className="text-right">{formatCost(call.cost_usd, 0)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </Section>
+  );
+}
+
+function Figure({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="text-base font-medium tabular-nums">{value}</dd>
+    </div>
   );
 }
 

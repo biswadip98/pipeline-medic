@@ -1,0 +1,12 @@
+{
+  "_about": "US dollars per million tokens. Read by agent/src/agent/usage.py. The most specific entry wins: models, then providers, then suffixes. A model with no entry is 'unpriced' in the dashboard, never free. To price a paid model add it under models with its provider's current list price, for example: \"vendor/model-name\": {\"input\": 0.0, \"output\": 0.0}",
+  "models": {
+    "mock": { "input": 0, "output": 0 }
+  },
+  "providers": {
+    "groq": { "input": 0, "output": 0 }
+  },
+  "suffixes": {
+    ":free": { "input": 0, "output": 0 }
+  }
+}

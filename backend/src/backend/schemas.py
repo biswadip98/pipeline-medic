@@ -77,8 +77,34 @@ class ExecutionOut(BaseModel):
     updated_at: datetime
 
 
+class ModelCallOut(BaseModel):
+    id: int
+    proposal_id: UUID
+    provider: str
+    model: str
+    attempt: int
+    ok: bool
+    prompt_tokens: int | None
+    completion_tokens: int | None
+    latency_ms: int
+    # Estimated, from the price table; None when the model has no price
+    cost_usd: float | None
+    created_at: datetime
+
+
+class UsageOut(BaseModel):
+    calls: int
+    prompt_tokens: int
+    completion_tokens: int
+    latency_ms: int
+    cost_usd: float | None
+    unpriced_calls: int
+
+
 class IncidentDetail(IncidentSummary):
     proposals: list[ProposalOut]
+    model_calls: list[ModelCallOut] = []
+    usage: UsageOut | None = None
     decisions: list[DecisionOut]
     execution: ExecutionOut | None = None
 

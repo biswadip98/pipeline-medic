@@ -7,6 +7,7 @@ import {
   ExecutionPanel,
   Guardrail,
   Matches,
+  ModelUsage,
   PastIncidents,
   RootCause,
 } from "@/components/incident/sections";
@@ -216,5 +217,23 @@ describe("PastIncidents", () => {
     );
     expect(container.querySelector("img")).toBeNull();
     expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
+  it("shows the model calls of an incident with tokens, time and cost", () => {
+    render(<ModelUsage usage={DETAIL.usage} calls={DETAIL.model_calls} />);
+    expect(screen.getByText("openai/gpt-oss-20b")).toBeInTheDocument();
+    expect(screen.getAllByText("2,000").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("$0.00").length).toBeGreaterThan(0);
+    expect(screen.getByText("Answered")).toBeInTheDocument();
+  });
+
+  it("says no call was made, and marks a model with no price as unpriced", () => {
+    const empty = { ...DETAIL.usage, calls: 0, cost_usd: null };
+    const { unmount } = render(<ModelUsage usage={empty} calls={[]} />);
+    expect(screen.getByText("No model call was made.")).toBeInTheDocument();
+    unmount();
+    const unpriced = { ...DETAIL.usage, cost_usd: null, unpriced_calls: 1 };
+    render(<ModelUsage usage={unpriced} calls={DETAIL.model_calls} />);
+    expect(screen.getByText("unpriced")).toBeInTheDocument();
   });
 });

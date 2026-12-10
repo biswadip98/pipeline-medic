@@ -188,6 +188,13 @@ or stall the agent.
   `test_a_flood_does_not_hide_the_failure`, `test_a_flood_of_fake_errors_is_bounded`,
   `test_a_diff_of_ten_thousand_lines_is_cheap`).
 
+- Use is visible (D54): the Ops page and `/metrics` show model calls today against the
+  cap, tokens, time and estimated cost for each incident and per day, so a runaway
+  source is seen before the cap is hit (`backend/tests/test_metrics.py`). `/metrics`
+  answers 127.0.0.1 only and refuses any request that carries a proxy header
+  (`tests/redteam/test_metrics_exposure.py`). The count on the page comes from the
+  database and the cap from the ledger file, so they can differ slightly.
+
 **Found by the red team (D44), fixed.** Redaction took time with the square of a
 line's length: 40,000 characters took 38 seconds, so a hostile log could stall the
 agent. The name prefix is now bounded and lines are cut before any work. Tests:
