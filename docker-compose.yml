@@ -24,7 +24,7 @@ services:
   phoenix:
     # Pinned by digest, like the database. The nonroot variant runs as an
     # unprivileged user
-    image: arizephoenix/phoenix:version-22.3.0-nonroot@sha256:ed4966c7d854956c8abed7ee5c3f1538a1d01a61838d7cd40aa0e1b98c31d3ba
+    image: arizephoenix/phoenix:version-23.0.0-nonroot@sha256:6eba59bb762a36c217c526a07c0c4b6d44a01aa50f4f6bd61d2410ff119c937b
     profiles: ["traces"]
     environment:
       # No call to the internet on its own: no web fonts, no usage pixels, no
