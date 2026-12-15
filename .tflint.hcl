@@ -1,0 +1,16 @@
+# tflint for infra/terraform (M8-2, D58). Run through `make tf-check`.
+
+config {
+  call_module_type = "none"
+}
+
+plugin "terraform" {
+  enabled = true
+  preset  = "recommended"
+}
+
+plugin "aws" {
+  enabled = true
+  version = "0.50.0"
+  source  = "github.com/terraform-linters/tflint-ruleset-aws"
+}

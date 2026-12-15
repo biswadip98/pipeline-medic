@@ -3,7 +3,7 @@
 **Current milestone:** M8 Terraform + AWS AgentCore demo, then destroy
 
 ## First steps
-- Plan M8-3 (D57): Groq as the brain on AgentCore, key in Secrets Manager; check outbound limits, the call-cap storage and the credentials inside AWS before any `terraform apply`
+- M8-3: build the image and the AgentCore runtime (D57, D58): host allowlist in code, call-cap ledger in S3 with conditional writes, runtime IAM role instead of the SSO profile; add a budget alarm first. Apply the Terraform by hand (`infra/terraform/README.md`) only when you decide to
 - Restart `make api` and `make grafana-down && make grafana` (so Prometheus drops the old 8010 target), then look at the Ops page, Grafana and a "View trace" link with real incidents
 - Look at a real `medic diagnose` trace in Phoenix (`make traces`) with the real model
 - Check the first CI run of the trivy scan on the Phoenix image (D51)
@@ -119,6 +119,9 @@
   - Anthropic models are blocked: the AWS account is AISPL (India) and cannot buy Marketplace products; the failed agreement was checked (nothing left). Default model is now Amazon Nova 2 Lite (`us.amazon.nova-2-lite-v1:0`, $0.33 / $2.75 per million tokens). One live smoke call worked: 700 in, 123 out, about $0.0006. Full evals not run on Bedrock
 
 - Security checks on `main` fixed (D56): Prometheus 3.17.0; orjson findings accepted until 2027-01-10 in `.pip-audit-ignore.yaml` (no fixed release exists, we never call it). Re-check orjson before that date
+
+- M8-2 Terraform foundation (D58, `infra/terraform/`): state bucket stack and main stack (GitHub OIDC role, ECR, runtime bucket, empty Groq secret), CI job `terraform`, `make tf-check` and `make tf-scan`
+  - **Planned only, never applied.** Plan: bootstrap 7 resources, main 12; about $0.40 a month idle, about $0 after destroy
 
 ## Backlog
 - Pre-flight check: test a proposed fix in a sandbox before showing it to the approver; never auto-format after approval (hash binding)

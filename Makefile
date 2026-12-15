@@ -3,7 +3,7 @@ PYTHON := 3.12
 RUFF := uvx ruff@0.17.6
 
 .DEFAULT_GOAL := help
-.PHONY: help lint test deps-upgrade db-up db-down index retrieval eval eval-live api ui traces traces-down grafana grafana-down
+.PHONY: help lint test tf-check tf-scan deps-upgrade db-up db-down index retrieval eval eval-live api ui traces traces-down grafana grafana-down
 
 help: ## Show available commands
 	@grep -E '^[a-z-]+:.*## ' Makefile | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -25,6 +25,19 @@ test: frontend/node_modules ## Run Python tests with pytest, and the dashboard t
 		uvx --python $(PYTHON) pytest; \
 	fi
 	cd frontend && npm test
+
+# Terraform checks need no AWS login: `init -backend=false` never reads the state (D58)
+TF_STACKS := bootstrap main
+tf-check: ## Terraform: format, validate and tflint (no AWS login needed)
+	terraform fmt -check -recursive infra/terraform
+	@for s in $(TF_STACKS); do \
+		(cd infra/terraform/$$s && terraform init -backend=false -input=false >/dev/null && terraform validate) || exit 1; \
+	done
+	tflint --init --config=$(CURDIR)/.tflint.hcl
+	@for s in $(TF_STACKS); do tflint --config=$(CURDIR)/.tflint.hcl --chdir=infra/terraform/$$s || exit 1; done
+
+tf-scan: ## Terraform: trivy misconfiguration scan (HIGH and CRITICAL fail)
+	trivy config --severity HIGH,CRITICAL --exit-code 1 --skip-version-check infra/terraform
 
 # Monthly, by hand (D53). Review the diff of uv.lock, then commit it on a branch.
 # Upgrades only what pyproject.toml's version ranges allow

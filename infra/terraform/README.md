@@ -1,0 +1,59 @@
+# Terraform (M8-2)
+
+Terraform is a tool where you describe cloud things in files ("a bucket", "a secret") and
+it creates exactly those things. `terraform plan` only *shows* what would change.
+`terraform apply` really does it. **Nothing here has been applied yet (D58).**
+
+There are two separate stacks, because the first one has to exist before the second can
+store its notes:
+
+| Folder | What it makes | Destroy it with the demo? |
+|---|---|---|
+| `bootstrap/` | One S3 bucket that keeps Terraform's *state* (its notes about what it built) | **No.** The notes must outlive the demo |
+| `main/` | The demo's parts: GitHub login role, image repository, runtime bucket, Groq key secret | Yes: `terraform destroy` removes all of it |
+
+## What `main/` makes
+
+- **GitHub OIDC provider and the role `pipeline-medic-github-deploy`.** GitHub Actions proves who
+  it is and gets a 1-hour AWS login, so no access key is stored in GitHub. Only
+  `biswadip98/pipeline-medic` on `main`, or a job in the GitHub environment `aws-demo`, may use it
+  (a pull request or a fork cannot). The role can push images to one repository and do nothing else.
+- **ECR repository `pipeline-medic`.** Scans every image on push, tags cannot be overwritten, only the
+  last 3 images are kept.
+- **S3 bucket `pipeline-medic-runtime-<account>`.** For the audit log (`audit/`) and the model call
+  cap's ledger (`ledger/`). Private, encrypted, everything is deleted after 7 days.
+- **Secrets Manager secret `pipeline-medic/groq-api-key`.** Created **empty**. Deleted at once on destroy.
+
+Everything that can be tagged has `project=pipeline-medic`.
+
+## Checks (no AWS login needed)
+
+```
+make tf-check   # format, validate, tflint
+make tf-scan    # trivy: HIGH and CRITICAL misconfigurations fail
+```
+
+CI runs both on every pull request (job `terraform`). CI cannot touch AWS.
+
+## When you decide to apply (by hand, from your laptop)
+
+```
+aws sso login --profile pipeline-medic
+export AWS_PROFILE=pipeline-medic
+
+# 1. the state bucket (its own state stays in a local file, which is git-ignored: keep a copy)
+cd infra/terraform/bootstrap
+terraform init && terraform plan && terraform apply
+
+# 2. the demo parts
+cd ../main
+terraform init -backend-config="bucket=$(terraform -chdir=../bootstrap output -raw state_bucket)"
+terraform plan && terraform apply
+
+# 3. put the Groq key in yourself (it never goes through Terraform)
+aws secretsmanager put-secret-value --secret-id pipeline-medic/groq-api-key \
+  --secret-string "$GROQ_API_KEY" --region us-east-1
+```
+
+To remove the demo: `cd infra/terraform/main && terraform destroy`. The `bootstrap` bucket
+stays (it is protected with `prevent_destroy`); it costs well under a cent a month.
