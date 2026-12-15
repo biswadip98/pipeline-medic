@@ -2,7 +2,7 @@
 
 Terraform is a tool where you describe cloud things in files ("a bucket", "a secret") and
 it creates exactly those things. `terraform plan` only *shows* what would change.
-`terraform apply` really does it. **Nothing here has been applied yet (D58).**
+`terraform apply` really does it. **Both stacks were applied by hand on 15 Dec 2026 (D58).**
 
 There are two separate stacks, because the first one has to exist before the second can
 store its notes:
@@ -35,7 +35,11 @@ make tf-scan    # trivy: HIGH and CRITICAL misconfigurations fail
 
 CI runs both on every pull request (job `terraform`). CI cannot touch AWS.
 
-## When you decide to apply (by hand, from your laptop)
+## Budget alarm
+
+A $5 AWS budget alarm already exists. It was created by hand on 11 Dec 2026 and is not managed by Terraform, so `terraform destroy` leaves it alone.
+
+## How it was applied (by hand, from your laptop)
 
 ```
 aws sso login --profile pipeline-medic
@@ -51,9 +55,14 @@ terraform init -backend-config="bucket=$(terraform -chdir=../bootstrap output -r
 terraform plan && terraform apply
 
 # 3. put the Groq key in yourself (it never goes through Terraform)
+read -rs "GROQ?Groq key: " && echo
 aws secretsmanager put-secret-value --secret-id pipeline-medic/groq-api-key \
-  --secret-string "$GROQ_API_KEY" --region us-east-1
+  --secret-string "$GROQ" --region us-east-1 --query VersionId --output text
+unset GROQ
 ```
+
+`read -s` (zsh) types nothing on screen and keeps the key out of your shell history. Do not
+paste the key into the command line itself.
 
 To remove the demo: `cd infra/terraform/main && terraform destroy`. The `bootstrap` bucket
 stays (it is protected with `prevent_destroy`); it costs well under a cent a month.
