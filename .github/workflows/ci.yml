@@ -48,3 +48,31 @@ jobs:
       # The embedding model is already downloaded by the step above
       - name: Evals
         run: make eval
+
+  # Terraform code (M8-2, D58). Nothing is applied here and CI has no AWS access:
+  # `init -backend=false` reads no state. The trivy scan is the same one as `make tf-scan`
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+      - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: v0.66.0
+      - name: Format, validate and tflint
+        run: make tf-check
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # lets tflint download its AWS rules without a rate limit
+      - name: Scan for misconfiguration
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: config
+          scan-ref: infra/terraform
+          severity: HIGH,CRITICAL
+          exit-code: 1
+
