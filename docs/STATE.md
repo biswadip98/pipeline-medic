@@ -1,11 +1,14 @@
 # State
 
-**Current milestone:** M7 Observability (Phoenix traces, token/cost panel)
+**Current milestone:** M8 Terraform + AWS AgentCore demo, then destroy
 
 ## First steps
-- Restart `make api` (an API started before M7-2 has no `/metrics`) and look at the Ops page and `make grafana` with real incidents; M7-2 was checked with seeded rows and an empty dev database
-- Look at a real `medic diagnose` trace in Phoenix (`make traces`) with the real model; M7-1 was checked with the fake GitHub and a scripted model
+- Add a payment method to the AWS account (Billing console), then re-run `aws bedrock create-foundation-model-agreement` for `anthropic.claude-haiku-5-5` (D55) and do the one live Bedrock smoke call (`LLM_PROVIDER=bedrock`, `BEDROCK_MODEL_ID=global.anthropic.claude-haiku-5-5`, `aws sso login --profile pipeline-medic`)
+- Restart `make api` and `make grafana-down && make grafana` (so Prometheus drops the old 8010 target), then look at the Ops page, Grafana and a "View trace" link with real incidents
+- Look at a real `medic diagnose` trace in Phoenix (`make traces`) with the real model
 - Check the first CI run of the trivy scan on the Phoenix image (D51)
+- Read the AgentCore Runtime docs and write the M8 plan (what Terraform creates, cost, how to destroy) before any `terraform apply`
+- Decide where the Postgres + pgvector and mem0 live for the demo
 
 ## Done
 - M0 Setup + memory system
@@ -110,10 +113,13 @@
   - "Estimated cost" shows $0.00 when all calls are free (`or vector(0)`)
   - Incident page: "View trace" link to Phoenix (`/redirects/traces/<id>`, `PHOENIX_URL`, default `http://127.0.0.1:6006`); hidden when the proposal has no valid trace id
 
-## Backlog
+- M7 Observability (Phoenix traces, token/cost panel)
+
+- M8-1 `bedrock` model provider (D55): boto3 Converse, SSO profile `pipeline-medic`, `BEDROCK_MODEL_ID`, price in the table ($0.10 / $0.50 per million, global Haiku 5.5), stub-client tests
+  - Not yet called live: the AWS account has no payment method, so Anthropic's Marketplace agreement failed (`INVALID_PAYMENT_INSTRUMENT`). The use case form is done. No money was spent and the full evals were not run on Bedrock
+
 - Pre-flight check: test a proposed fix in a sandbox before showing it to the approver; never auto-format after approval (hash binding)
 
 ## Next
-- M8 Terraform + AWS AgentCore demo, then destroy
 - M9 Showcase: README, diagram, demo video
 - v2 Kubernetes failures skill pack

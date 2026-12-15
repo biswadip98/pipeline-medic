@@ -51,7 +51,7 @@ def test_openrouter_is_chosen_by_name() -> None:
 @pytest.mark.parametrize(
     ("change", "message"),
     [
-        ({"LLM_PROVIDER": "bedrock"}, "mock, openrouter or groq"),
+        ({"LLM_PROVIDER": "nope"}, "mock, openrouter, groq or bedrock"),
         ({"OPENROUTER_API_KEY": ""}, "not set"),
         ({"OPENROUTER_API_KEY": "two words"}, "invalid characters"),
         ({"OPENROUTER_MODEL": ""}, "free model"),
