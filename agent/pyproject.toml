@@ -4,19 +4,25 @@ version = "0.1.0"
 requires-python = "==3.12.*"
 dependencies = [
     "boto3>=1.35",
+    "fastapi>=0.115",
     "fastembed>=0.9",
     "httpx>=0.28",
     "langgraph>=1.2.25",
     "langsmith>=0.16.8",
-    "mem0ai>=2.2,<3",
     "mcp>=2.3,<3",
     "mcp-server",
     "psycopg[binary,pool]>=3.2",
     "pydantic>=2.9",
     "python-dotenv>=1",
+    "uvicorn>=0.34",
     "opentelemetry-sdk>=1.30",
     "opentelemetry-exporter-otlp-proto-http>=1.30",
 ]
+
+[project.optional-dependencies]
+# Long-term memory (mem0). The cloud image leaves it out: the backend sends the
+# past-incident hints in the request (D59)
+memory = ["mem0ai>=2.2,<3"]
 
 [project.scripts]
 medic = "agent.cli:main"

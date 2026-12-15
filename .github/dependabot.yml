@@ -23,3 +23,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  # The agent container's base image and uv (agent/Dockerfile, M8-3a)
+  - package-ecosystem: docker
+    directory: /agent
+    schedule:
+      interval: weekly

@@ -18,36 +18,45 @@ version = "0.1.0"
 source = { editable = "agent" }
 dependencies = [
     { name = "boto3" },
+    { name = "fastapi" },
     { name = "fastembed" },
     { name = "httpx" },
     { name = "langgraph" },
     { name = "langsmith" },
     { name = "mcp" },
     { name = "mcp-server" },
-    { name = "mem0ai" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-sdk" },
     { name = "psycopg", extra = ["binary", "pool"] },
     { name = "pydantic" },
     { name = "python-dotenv" },
+    { name = "uvicorn" },
+]
+
+[package.optional-dependencies]
+memory = [
+    { name = "mem0ai" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "boto3", specifier = ">=1.35" },
+    { name = "fastapi", specifier = ">=0.115" },
     { name = "fastembed", specifier = ">=0.9" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "langgraph", specifier = ">=1.2.25" },
     { name = "langsmith", specifier = ">=0.16.8" },
     { name = "mcp", specifier = ">=2.3,<3" },
     { name = "mcp-server", editable = "mcp_server" },
-    { name = "mem0ai", specifier = ">=2.2,<3" },
+    { name = "mem0ai", marker = "extra == 'memory'", specifier = ">=2.2,<3" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.30" },
     { name = "opentelemetry-sdk", specifier = ">=1.30" },
     { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.2" },
     { name = "pydantic", specifier = ">=2.9" },
     { name = "python-dotenv", specifier = ">=1" },
+    { name = "uvicorn", specifier = ">=0.34" },
 ]
+provides-extras = ["memory"]
 
 [[package]]
 name = "annotated-doc"
@@ -94,7 +103,7 @@ name = "backend"
 version = "0.1.0"
 source = { editable = "backend" }
 dependencies = [
-    { name = "agent" },
+    { name = "agent", extra = ["memory"] },
     { name = "fastapi" },
     { name = "httpx" },
     { name = "prometheus-client" },
@@ -106,7 +115,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agent", editable = "agent" },
+    { name = "agent", extras = ["memory"], editable = "agent" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "prometheus-client", specifier = ">=0.21" },

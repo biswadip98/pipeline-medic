@@ -1,0 +1,14 @@
+# Only what the agent image needs is let in: everything else is left out by default
+*
+!pyproject.toml
+!uv.lock
+!agent/pyproject.toml
+!agent/src
+!backend/pyproject.toml
+!chaos-lab/pyproject.toml
+!evals/pyproject.toml
+!mcp_server/pyproject.toml
+!mcp_server/src
+!runbooks
+**/__pycache__
+**/*.pyc

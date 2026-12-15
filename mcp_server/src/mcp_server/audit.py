@@ -20,14 +20,18 @@ class AuditLog:
     def from_env(cls) -> "AuditLog":
         return cls(Path(os.environ.get("AUDIT_LOG_PATH") or DEFAULT_PATH))
 
-    def record(self, tool: str, arguments: dict[str, object]) -> None:
-        """Append one JSON line. Raises if it cannot be written."""
+    @staticmethod
+    def entry(tool: str, arguments: dict[str, object]) -> dict[str, str]:
         # Redact before cutting, or half a secret could survive the cut
-        entry = {
+        return {
             "time": datetime.now(UTC).isoformat(),
             "tool": redact(tool)[:200],
             "arguments": redact(json.dumps(arguments, default=str))[:MAX_ARGUMENTS],
         }
+
+    def record(self, tool: str, arguments: dict[str, object]) -> None:
+        """Append one JSON line. Raises if it cannot be written."""
+        entry = self.entry(tool, arguments)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         # Append only, readable by the owner only
         handle = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
