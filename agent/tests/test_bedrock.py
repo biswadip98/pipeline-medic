@@ -46,6 +46,13 @@ def provider(client: StubClient) -> BedrockProvider:
     return BedrockProvider(MODEL, client=client)
 
 
+def test_the_model_defaults_to_amazon_nova_when_unset() -> None:
+    from agent.providers import DEFAULT_BEDROCK_MODEL
+
+    chosen = build_provider({"LLM_PROVIDER": "bedrock"})
+    assert chosen.model == DEFAULT_BEDROCK_MODEL == "us.amazon.nova-2-lite-v1:0"  # type: ignore[attr-defined]
+
+
 def test_bedrock_is_chosen_by_name_with_the_profile_and_region_defaults() -> None:
     chosen = build_provider(SETTINGS)
     assert isinstance(chosen, BedrockProvider)
@@ -57,7 +64,6 @@ def test_bedrock_is_chosen_by_name_with_the_profile_and_region_defaults() -> Non
 @pytest.mark.parametrize(
     ("change", "message"),
     [
-        ({"BEDROCK_MODEL_ID": ""}, "BEDROCK_MODEL_ID"),
         ({"BEDROCK_MODEL_ID": "a b"}, "BEDROCK_MODEL_ID"),
         ({"BEDROCK_MODEL_ID": "../x"}, "BEDROCK_MODEL_ID"),
         ({"AWS_REGION": "us east"}, "AWS_REGION"),
@@ -210,8 +216,9 @@ def test_bedrock_calls_count_toward_the_cap(tmp_path: Path) -> None:
     assert len((tmp_path / "calls.jsonl").read_text().splitlines()) == 2
 
 
-def test_the_real_price_table_prices_the_bedrock_model() -> None:
+@pytest.mark.parametrize("model", [MODEL, "us.amazon.nova-2-lite-v1:0"])
+def test_the_real_price_table_prices_the_bedrock_models(model: str) -> None:
     from agent.usage import price_of
 
-    rates = price_of("Bedrock", MODEL)
+    rates = price_of("Bedrock", model)
     assert rates is not None and rates["input"] > 0 and rates["output"] > rates["input"]

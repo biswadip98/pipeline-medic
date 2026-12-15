@@ -3,7 +3,7 @@
 **Current milestone:** M8 Terraform + AWS AgentCore demo, then destroy
 
 ## First steps
-- Add a payment method to the AWS account (Billing console), then re-run `aws bedrock create-foundation-model-agreement` for `anthropic.claude-haiku-5-5` (D55) and do the one live Bedrock smoke call (`LLM_PROVIDER=bedrock`, `BEDROCK_MODEL_ID=global.anthropic.claude-haiku-5-5`, `aws sso login --profile pipeline-medic`)
+- Plan M8-3 (D57): Groq as the brain on AgentCore, key in Secrets Manager; check outbound limits, the call-cap storage and the credentials inside AWS before any `terraform apply`
 - Restart `make api` and `make grafana-down && make grafana` (so Prometheus drops the old 8010 target), then look at the Ops page, Grafana and a "View trace" link with real incidents
 - Look at a real `medic diagnose` trace in Phoenix (`make traces`) with the real model
 - Check the first CI run of the trivy scan on the Phoenix image (D51)
@@ -116,7 +116,7 @@
 - M7 Observability (Phoenix traces, token/cost panel)
 
 - M8-1 `bedrock` model provider (D55): boto3 Converse, SSO profile `pipeline-medic`, `BEDROCK_MODEL_ID`, price in the table ($0.10 / $0.50 per million, global Haiku 5.5), stub-client tests
-  - Not yet called live: the AWS account has no payment method, so Anthropic's Marketplace agreement failed (`INVALID_PAYMENT_INSTRUMENT`). The use case form is done. No money was spent and the full evals were not run on Bedrock
+  - Anthropic models are blocked: the AWS account is AISPL (India) and cannot buy Marketplace products; the failed agreement was checked (nothing left). Default model is now Amazon Nova 2 Lite (`us.amazon.nova-2-lite-v1:0`, $0.33 / $2.75 per million tokens). One live smoke call worked: 700 in, 123 out, about $0.0006. Full evals not run on Bedrock
 
 - Security checks on `main` fixed (D56): Prometheus 3.17.0; orjson findings accepted until 2027-01-10 in `.pip-audit-ignore.yaml` (no fixed release exists, we never call it). Re-check orjson before that date
 
