@@ -181,14 +181,17 @@ class BedrockProvider:
         self,
         model: str,
         region: str = DEFAULT_BEDROCK_REGION,
-        profile: str = DEFAULT_BEDROCK_PROFILE,
+        profile: str | None = DEFAULT_BEDROCK_PROFILE,
         client: Any = None,
     ) -> None:
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,199}", model):
             raise ProviderError("BEDROCK_MODEL_ID is not set or has invalid characters")
         if not re.fullmatch(r"[a-z]{2}(-[a-z]+)+-\d", region):
             raise ProviderError("AWS_REGION is not a valid region name")
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", profile):
+        # None means "no profile": in AWS the runtime's IAM role gives the credentials
+        if profile is not None and not re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", profile
+        ):
             raise ProviderError("AWS_PROFILE has invalid characters")
         self.model = model
         self._region = region
@@ -231,7 +234,7 @@ class BedrockProvider:
             raise ProviderError(_aws_failure_text(error, self._profile)) from error
 
 
-def _bedrock_client(profile: str, region: str) -> Any:
+def _bedrock_client(profile: str | None, region: str) -> Any:
     import boto3
     from botocore.config import Config
     from botocore.exceptions import BotoCoreError
@@ -263,8 +266,10 @@ def _client_error_text(error: Exception) -> str:
     return f"Bedrock returned {code}"
 
 
-def _aws_failure_text(error: Exception, profile: str) -> str:
+def _aws_failure_text(error: Exception, profile: str | None) -> str:
     name = type(error).__name__
+    if profile is None:
+        return f"request to Bedrock failed: {name} (check the runtime role)"
     # An expired SSO login is the usual cause and has a one-line fix
     if name in ("TokenRetrievalError", "NoCredentialsError", "SSOTokenLoadError"):
         return f"AWS credentials are missing or expired: run aws sso login --profile {profile}"
@@ -294,6 +299,14 @@ def _bedrock_usage(body: object) -> Usage | None:
     return None
 
 
+def _bedrock_profile(settings: Mapping[str, str | None]) -> str | None:
+    """The laptop's SSO profile, unless running in AWS, where the role is used (D57)."""
+    named = (settings.get("AWS_PROFILE") or "").strip()
+    if (settings.get("AGENT_RUNTIME") or "").strip().lower() == "cloud":
+        return named or None
+    return named or DEFAULT_BEDROCK_PROFILE
+
+
 def build_provider(settings: Mapping[str, str | None]) -> Provider:
     """The switch: one setting decides which class does the work."""
     name = (settings.get("LLM_PROVIDER") or "mock").strip().lower()
@@ -314,7 +327,6 @@ def build_provider(settings: Mapping[str, str | None]) -> Provider:
             model=(settings.get("BEDROCK_MODEL_ID") or "").strip()
             or DEFAULT_BEDROCK_MODEL,
             region=(settings.get("AWS_REGION") or "").strip() or DEFAULT_BEDROCK_REGION,
-            profile=(settings.get("AWS_PROFILE") or "").strip()
-            or DEFAULT_BEDROCK_PROFILE,
+            profile=_bedrock_profile(settings),
         )
     raise ProviderError("LLM_PROVIDER must be mock, openrouter, groq or bedrock")

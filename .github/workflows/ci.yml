@@ -76,3 +76,21 @@ jobs:
           severity: HIGH,CRITICAL
           exit-code: 1
 
+  # The agent container for AWS AgentCore (M8-3a). ARM64 is what AgentCore runs, so it
+  # is built on an ARM64 runner: no emulation. Scanned like the other images
+  agent-image:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the image
+        run: make agent-image
+      - name: Scan the image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: pipeline-medic-agent:dev
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          trivyignores: .trivyignore.yaml
+          exit-code: 1

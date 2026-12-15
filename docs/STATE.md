@@ -3,7 +3,7 @@
 **Current milestone:** M8 Terraform + AWS AgentCore demo, then destroy
 
 ## First steps
-- M8-3: build the image and the AgentCore runtime (D57, D58): host allowlist in code, call-cap ledger in S3 with conditional writes, runtime IAM role instead of the SSO profile; the budget alarm exists. The Terraform foundation is applied. Put the Groq key into the secret (command in `infra/terraform/README.md`)
+- M8-3b: the AgentCore runtime in Terraform (runtime role: read the one secret, write `ledger/` and `audit/` only), push the image to ECR, make the backend call it when `AGENT_MODE=agentcore` (mint the read-only token, send the hints), run the real thing once. Put the Groq key into the secret first (command in `infra/terraform/README.md`). Check in M8-3b: how the role's credentials reach the container, request size and timeout limits (D59)
 - Restart `make api` and `make grafana-down && make grafana` (so Prometheus drops the old 8010 target), then look at the Ops page, Grafana and a "View trace" link with real incidents
 - Look at a real `medic diagnose` trace in Phoenix (`make traces`) with the real model
 - Check the first CI run of the trivy scan on the Phoenix image (D51)
@@ -125,6 +125,10 @@
   - Live: state bucket `pipeline-medic-tfstate-710668640998`, runtime bucket `pipeline-medic-runtime-710668640998`, ECR `710668640998.dkr.ecr.us-east-1.amazonaws.com/pipeline-medic`, role `arn:aws:iam::710668640998:role/pipeline-medic-github-deploy`, secret `pipeline-medic/groq-api-key` (empty until you fill it)
   - The bootstrap state is a local git-ignored file; a copy is in `~/pipeline-medic-tfstate-backup/`. Main state is in S3 (lock file, no DynamoDB)
   - A $5 budget alarm already exists in AWS (created by hand on 11 Dec 2026, not in Terraform)
+
+- M8-3a Cloud-ready agent container (D59), local only, nothing deployed: `agent/Dockerfile` (ARM64, about 280 MB compressed), `agent/src/agent/runtime/` (`/invocations`, `/ping`, runbook index built into the image, S3 call-cap ledger, GET-only GitHub reader with a read-only token from the request, Groq key from Secrets Manager, egress guard, JSON logs, Phoenix off), `AGENT_MODE=local|agentcore` in the backend (agentcore refused until M8-3b), Bedrock profile not used in the cloud, CI job `agent-image`, `make agent-image / agent-image-scan / agent-smoke`
+  - Real run through the container: shoplite PR #24 gave `proposed`, RB-006, 1 model call, no secret in the answer or logs. Trivy clean. 959 Python and 153 frontend tests pass
+  - `mem0ai` is now an optional extra of `agent` (`agent[memory]`); `uv.lock` changed
 
 ## Backlog
 - Pre-flight check: test a proposed fix in a sandbox before showing it to the approver; never auto-format after approval (hash binding)

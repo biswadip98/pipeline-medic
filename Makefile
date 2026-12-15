@@ -3,7 +3,7 @@ PYTHON := 3.12
 RUFF := uvx ruff@0.17.6
 
 .DEFAULT_GOAL := help
-.PHONY: help lint test tf-check tf-scan deps-upgrade db-up db-down index retrieval eval eval-live api ui traces traces-down grafana grafana-down
+.PHONY: help lint test agent-image agent-image-scan agent-smoke tf-check tf-scan deps-upgrade db-up db-down index retrieval eval eval-live api ui traces traces-down grafana grafana-down
 
 help: ## Show available commands
 	@grep -E '^[a-z-]+:.*## ' Makefile | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -25,6 +25,19 @@ test: frontend/node_modules ## Run Python tests with pytest, and the dashboard t
 		uvx --python $(PYTHON) pytest; \
 	fi
 	cd frontend && npm test
+
+# The agent as an AgentCore container (M8-3a, D59). ARM64 is what AgentCore runs
+agent-image: ## Build the agent container image for ARM64 (agent/Dockerfile)
+	docker buildx build --platform linux/arm64 -f agent/Dockerfile -t pipeline-medic-agent:dev --load .
+
+agent-image-scan: ## trivy scan of the agent image (HIGH and CRITICAL with a fix fail)
+	trivy image --severity HIGH,CRITICAL --ignore-unfixed --ignorefile .trivyignore.yaml --exit-code 1 --skip-version-check pipeline-medic-agent:dev
+
+# One real diagnosis through the container, on this machine. S3 and Secrets Manager are a
+# local stand-in (moto); GitHub and Groq are real. Usage: make agent-smoke PR=24
+agent-smoke: agent-image ## Run the agent container once on a chaos PR (PR=<number>)
+	@test -n "$(PR)" || { echo "Usage: make agent-smoke PR=<number>"; exit 1; }
+	uv run --python $(PYTHON) --all-packages --with 'moto[server,s3,secretsmanager]>=5.1' python tests/container/smoke.py --pr $(PR)
 
 # Terraform checks need no AWS login: `init -backend=false` never reads the state (D58)
 TF_STACKS := bootstrap main

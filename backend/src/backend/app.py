@@ -30,6 +30,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, generate_latest
 
 from backend import approvals, events, metrics, rerun, store
+from backend.agent_mode import agent_mode, require_wired
 from backend.approvals import HeadCommit, Refusal, User
 from backend.db import connect, init_db
 from backend.executor import Executor, real_hub
@@ -104,6 +105,7 @@ def create_app(
     resume_interval_seconds: float = DEFAULT_INTERVAL,
 ) -> FastAPI:
     settings = load_settings()
+    require_wired(agent_mode(settings))
     url = database_url or settings.get("DATABASE_URL") or DEFAULT_URL
     ttl = approval_ttl(
         str(approval_ttl_minutes)

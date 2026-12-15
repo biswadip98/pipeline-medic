@@ -229,3 +229,24 @@ def test_environment_wins_over_env_file(
     settings = load_settings(env_file)
     assert settings["LLM_PROVIDER"] == "mock"
     assert settings["OPENROUTER_MODEL"] == "a/b:free"
+
+
+# ---- inside AWS the role gives the credentials, not a laptop profile (D57)
+
+
+def test_bedrock_uses_the_laptop_profile_by_default() -> None:
+    from agent.providers import BedrockProvider, build_provider
+
+    provider = build_provider({"LLM_PROVIDER": "bedrock"})
+    assert isinstance(provider, BedrockProvider)
+    assert provider._profile == "pipeline-medic"
+
+
+def test_bedrock_in_the_cloud_has_no_profile_unless_one_is_named() -> None:
+    from agent.providers import BedrockProvider, build_provider
+
+    cloud = {"LLM_PROVIDER": "bedrock", "AGENT_RUNTIME": "cloud"}
+    provider = build_provider(cloud)
+    assert isinstance(provider, BedrockProvider) and provider._profile is None
+    named = build_provider({**cloud, "AWS_PROFILE": "other"})
+    assert isinstance(named, BedrockProvider) and named._profile == "other"

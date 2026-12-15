@@ -44,19 +44,22 @@ class CallLedger:
                 fcntl.flock(file, fcntl.LOCK_EX)
                 file.seek(0)
                 today, mine = self._counts(file.read(), incident)
-                if mine >= MAX_CALLS_PER_INCIDENT:
-                    raise BudgetExceeded(
-                        f"model call limit reached for this incident"
-                        f" ({MAX_CALLS_PER_INCIDENT})"
-                    )
-                if today >= MAX_CALLS_PER_DAY:
-                    raise BudgetExceeded(
-                        f"daily model call limit reached ({MAX_CALLS_PER_DAY})"
-                    )
+                self._check(today, mine)
                 entry = {"time": self.now().isoformat(), "incident": incident}
                 file.write(json.dumps(entry) + "\n")
         except OSError:
             raise BudgetExceeded("model call log cannot be used") from None
+
+    @staticmethod
+    def _check(today: int, mine: int) -> None:
+        if mine >= MAX_CALLS_PER_INCIDENT:
+            raise BudgetExceeded(
+                f"model call limit reached for this incident ({MAX_CALLS_PER_INCIDENT})"
+            )
+        if today >= MAX_CALLS_PER_DAY:
+            raise BudgetExceeded(
+                f"daily model call limit reached ({MAX_CALLS_PER_DAY})"
+            )
 
     def _counts(self, text: str, incident: str) -> tuple[int, int]:
         today = self.now().date().isoformat()
