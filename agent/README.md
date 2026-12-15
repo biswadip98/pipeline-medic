@@ -41,8 +41,10 @@ person edits or deletes that file.
 - With `openrouter` or `groq`, redacted logs and code are sent to that service.
 - `groq` needs `GROQ_API_KEY` and `GROQ_MODEL` in `.env`; `LLM_PROVIDER=groq` picks it.
   A 429 means its rate limit: wait a little and run again.
-- `bedrock` (Amazon Bedrock, Converse API) needs `BEDROCK_MODEL_ID` and an AWS SSO login
-  (`aws sso login --profile pipeline-medic`); `AWS_PROFILE` and `AWS_REGION` are optional.
+- `bedrock` (Amazon Bedrock, Converse API) needs an AWS SSO login
+  (`aws sso login --profile pipeline-medic`). `BEDROCK_MODEL_ID` defaults to Amazon Nova 2 Lite
+  (`us.amazon.nova-2-lite-v1:0`, billed by AWS); Anthropic models need a Marketplace agreement
+  that an AWS India account cannot get (D55). `AWS_PROFILE` and `AWS_REGION` are optional.
   Redacted logs and code go to AWS, and the `global.` profile may run in any AWS region.
 - A fix cannot add or delete files, and most lockfile changes exceed 50 lines.
 - The guardrail cannot tell whether a fix is right, for example one that weakens

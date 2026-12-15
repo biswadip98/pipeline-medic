@@ -12,6 +12,9 @@ from agent.proposal import escalation
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 TIMEOUT_SECONDS = 60.0
+# Amazon's own model, billed by AWS itself (no Marketplace agreement, D55), through
+# the US geo profile so that processing stays in US regions
+DEFAULT_BEDROCK_MODEL = "us.amazon.nova-2-lite-v1:0"
 DEFAULT_BEDROCK_PROFILE = "pipeline-medic"
 DEFAULT_BEDROCK_REGION = "us-east-1"
 # A proposal is a small JSON object; the cap stops a runaway answer from costing more
@@ -165,7 +168,7 @@ class GroqProvider(ChatProvider):
 
 
 class BedrockProvider:
-    """Claude (or another model) on Amazon Bedrock, through the Converse API.
+    """A model on Amazon Bedrock (Amazon Nova by default), through the Converse API.
 
     Credentials are never read from files here: boto3 takes the short-lived keys of
     an AWS SSO profile (`aws sso login --profile pipeline-medic`). Converse has no
@@ -308,7 +311,8 @@ def build_provider(settings: Mapping[str, str | None]) -> Provider:
         )
     if name == "bedrock":
         return BedrockProvider(
-            model=(settings.get("BEDROCK_MODEL_ID") or "").strip(),
+            model=(settings.get("BEDROCK_MODEL_ID") or "").strip()
+            or DEFAULT_BEDROCK_MODEL,
             region=(settings.get("AWS_REGION") or "").strip() or DEFAULT_BEDROCK_REGION,
             profile=(settings.get("AWS_PROFILE") or "").strip()
             or DEFAULT_BEDROCK_PROFILE,
