@@ -3,7 +3,7 @@
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import ClassVar, Protocol
+from typing import Any, ClassVar, Protocol
 
 import httpx
 
@@ -12,6 +12,10 @@ from agent.proposal import escalation
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 TIMEOUT_SECONDS = 60.0
+DEFAULT_BEDROCK_PROFILE = "pipeline-medic"
+DEFAULT_BEDROCK_REGION = "us-east-1"
+# A proposal is a small JSON object; the cap stops a runaway answer from costing more
+BEDROCK_MAX_TOKENS = 4096
 
 Message = dict[str, str]
 
@@ -160,6 +164,133 @@ class GroqProvider(ChatProvider):
         super().__init__(api_key, model, transport)
 
 
+class BedrockProvider:
+    """Claude (or another model) on Amazon Bedrock, through the Converse API.
+
+    Credentials are never read from files here: boto3 takes the short-lived keys of
+    an AWS SSO profile (`aws sso login --profile pipeline-medic`). Converse has no
+    JSON-only switch, so the prompt asks for JSON and `parse_reply` checks it.
+    """
+
+    label = "Bedrock"
+
+    def __init__(
+        self,
+        model: str,
+        region: str = DEFAULT_BEDROCK_REGION,
+        profile: str = DEFAULT_BEDROCK_PROFILE,
+        client: Any = None,
+    ) -> None:
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,199}", model):
+            raise ProviderError("BEDROCK_MODEL_ID is not set or has invalid characters")
+        if not re.fullmatch(r"[a-z]{2}(-[a-z]+)+-\d", region):
+            raise ProviderError("AWS_REGION is not a valid region name")
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", profile):
+            raise ProviderError("AWS_PROFILE has invalid characters")
+        self.model = model
+        self._region = region
+        self._profile = profile
+        self._client = client
+        self.last_usage: Usage | None = None
+
+    def _runtime(self) -> Any:
+        if self._client is None:
+            self._client = _bedrock_client(self._profile, self._region)
+        return self._client
+
+    def complete(self, messages: list[Message]) -> str:
+        self.last_usage = None
+        system = [{"text": m["content"]} for m in messages if m["role"] == "system"]
+        turns = [
+            {"role": m["role"], "content": [{"text": m["content"]}]}
+            for m in messages
+            if m["role"] != "system"
+        ]
+        request: dict[str, Any] = {
+            "modelId": self.model,
+            "messages": turns,
+            "inferenceConfig": {"temperature": 0, "maxTokens": BEDROCK_MAX_TOKENS},
+        }
+        if system:
+            request["system"] = system
+        body = self._call(request)
+        self.last_usage = _bedrock_usage(body)
+        return _bedrock_text(body)
+
+    def _call(self, request: dict[str, Any]) -> Any:
+        from botocore.exceptions import BotoCoreError, ClientError
+
+        try:
+            return self._runtime().converse(**request)
+        except ClientError as error:
+            raise ProviderError(_client_error_text(error)) from error
+        except BotoCoreError as error:
+            raise ProviderError(_aws_failure_text(error, self._profile)) from error
+
+
+def _bedrock_client(profile: str, region: str) -> Any:
+    import boto3
+    from botocore.config import Config
+    from botocore.exceptions import BotoCoreError
+
+    # One try per call: a retry inside boto3 would be a call the cap never counted
+    config = Config(
+        retries={"max_attempts": 1, "mode": "standard"},
+        connect_timeout=10,
+        read_timeout=TIMEOUT_SECONDS,
+    )
+    try:
+        session = boto3.Session(profile_name=profile, region_name=region)
+        return session.client("bedrock-runtime", config=config)
+    except BotoCoreError as error:
+        raise ProviderError(_aws_failure_text(error, profile)) from error
+
+
+def _client_error_text(error: Exception) -> str:
+    # The error code only: the message can hold account ids or ARNs
+    code = str(getattr(error, "response", {}).get("Error", {}).get("Code", ""))
+    code = code if re.fullmatch(r"[A-Za-z]{1,60}", code) else "unknown"
+    if code in ("ThrottlingException", "TooManyRequestsException"):
+        return "Bedrock rate limit reached (throttled): wait and run again"
+    if code == "AccessDeniedException":
+        return (
+            "Bedrock access denied: check the profile's permissions, the one-time "
+            "use case form and that the model's agreement is active"
+        )
+    return f"Bedrock returned {code}"
+
+
+def _aws_failure_text(error: Exception, profile: str) -> str:
+    name = type(error).__name__
+    # An expired SSO login is the usual cause and has a one-line fix
+    if name in ("TokenRetrievalError", "NoCredentialsError", "SSOTokenLoadError"):
+        return f"AWS credentials are missing or expired: run aws sso login --profile {profile}"
+    if name == "ProfileNotFound":
+        return f"AWS profile {profile} was not found"
+    return f"request to Bedrock failed: {name}"
+
+
+def _bedrock_text(body: object) -> str:
+    try:
+        parts = body["output"]["message"]["content"]  # type: ignore[index]
+        texts = [part["text"] for part in parts if "text" in part]
+    except (LookupError, TypeError) as error:
+        raise ProviderError("Bedrock reply had no message") from error
+    if not texts or not all(isinstance(t, str) for t in texts):
+        raise ProviderError("Bedrock reply had no message")
+    return "".join(texts)
+
+
+def _bedrock_usage(body: object) -> Usage | None:
+    usage = body.get("usage") if isinstance(body, dict) else None
+    if not isinstance(usage, dict):
+        return None
+    prompt, completion = usage.get("inputTokens"), usage.get("outputTokens")
+    if all(type(n) is int and n >= 0 for n in (prompt, completion)):
+        return Usage(prompt, completion)
+    return None
+
+
 def build_provider(settings: Mapping[str, str | None]) -> Provider:
     """The switch: one setting decides which class does the work."""
     name = (settings.get("LLM_PROVIDER") or "mock").strip().lower()
@@ -175,4 +306,11 @@ def build_provider(settings: Mapping[str, str | None]) -> Provider:
             api_key=(settings.get("GROQ_API_KEY") or "").strip(),
             model=(settings.get("GROQ_MODEL") or "").strip(),
         )
-    raise ProviderError("LLM_PROVIDER must be mock, openrouter or groq")
+    if name == "bedrock":
+        return BedrockProvider(
+            model=(settings.get("BEDROCK_MODEL_ID") or "").strip(),
+            region=(settings.get("AWS_REGION") or "").strip() or DEFAULT_BEDROCK_REGION,
+            profile=(settings.get("AWS_PROFILE") or "").strip()
+            or DEFAULT_BEDROCK_PROFILE,
+        )
+    raise ProviderError("LLM_PROVIDER must be mock, openrouter, groq or bedrock")
