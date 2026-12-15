@@ -118,6 +118,9 @@
 - M8-1 `bedrock` model provider (D55): boto3 Converse, SSO profile `pipeline-medic`, `BEDROCK_MODEL_ID`, price in the table ($0.10 / $0.50 per million, global Haiku 5.5), stub-client tests
   - Not yet called live: the AWS account has no payment method, so Anthropic's Marketplace agreement failed (`INVALID_PAYMENT_INSTRUMENT`). The use case form is done. No money was spent and the full evals were not run on Bedrock
 
+- Security checks on `main` fixed (D56): Prometheus 3.17.0; orjson findings accepted until 2027-01-10 in `.pip-audit-ignore.yaml` (no fixed release exists, we never call it). Re-check orjson before that date
+
+## Backlog
 - Pre-flight check: test a proposed fix in a sandbox before showing it to the approver; never auto-format after approval (hash binding)
 
 ## Next
