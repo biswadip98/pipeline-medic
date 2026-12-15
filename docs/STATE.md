@@ -3,7 +3,7 @@
 **Current milestone:** M8 Terraform + AWS AgentCore demo, then destroy
 
 ## First steps
-- M8-3: build the image and the AgentCore runtime (D57, D58): host allowlist in code, call-cap ledger in S3 with conditional writes, runtime IAM role instead of the SSO profile; add a budget alarm first. Apply the Terraform by hand (`infra/terraform/README.md`) only when you decide to
+- M8-3: build the image and the AgentCore runtime (D57, D58): host allowlist in code, call-cap ledger in S3 with conditional writes, runtime IAM role instead of the SSO profile; the budget alarm exists. The Terraform foundation is applied. Put the Groq key into the secret (command in `infra/terraform/README.md`)
 - Restart `make api` and `make grafana-down && make grafana` (so Prometheus drops the old 8010 target), then look at the Ops page, Grafana and a "View trace" link with real incidents
 - Look at a real `medic diagnose` trace in Phoenix (`make traces`) with the real model
 - Check the first CI run of the trivy scan on the Phoenix image (D51)
@@ -121,7 +121,10 @@
 - Security checks on `main` fixed (D56): Prometheus 3.17.0; orjson findings accepted until 2027-01-10 in `.pip-audit-ignore.yaml` (no fixed release exists, we never call it). Re-check orjson before that date
 
 - M8-2 Terraform foundation (D58, `infra/terraform/`): state bucket stack and main stack (GitHub OIDC role, ECR, runtime bucket, empty Groq secret), CI job `terraform`, `make tf-check` and `make tf-scan`
-  - **Planned only, never applied.** Plan: bootstrap 7 resources, main 12; about $0.40 a month idle, about $0 after destroy
+  - **Applied by hand on 15 Dec 2026** (M8-2b), with the SSO profile `pipeline-medic`, account 710668640998, us-east-1. Bootstrap 7 resources, main 12, nothing changed or destroyed. About $0.40 a month idle, about $0 after destroy
+  - Live: state bucket `pipeline-medic-tfstate-710668640998`, runtime bucket `pipeline-medic-runtime-710668640998`, ECR `710668640998.dkr.ecr.us-east-1.amazonaws.com/pipeline-medic`, role `arn:aws:iam::710668640998:role/pipeline-medic-github-deploy`, secret `pipeline-medic/groq-api-key` (empty until you fill it)
+  - The bootstrap state is a local git-ignored file; a copy is in `~/pipeline-medic-tfstate-backup/`. Main state is in S3 (lock file, no DynamoDB)
+  - A $5 budget alarm already exists in AWS (created by hand on 11 Dec 2026, not in Terraform)
 
 ## Backlog
 - Pre-flight check: test a proposed fix in a sandbox before showing it to the approver; never auto-format after approval (hash binding)
