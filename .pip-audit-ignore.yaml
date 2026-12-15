@@ -1,0 +1,21 @@
+# Python findings we accept, each with a reason and an end date. After the end date
+# the audit fails again (.github/scripts/pip_audit_ignores.py). Decision: D56.
+#
+# orjson 3.13.0 is the newest release and has no fixed version. It is only a
+# dependency of langsmith and langgraph-sdk. We never call it: LangSmith tracing is
+# switched off in `diagnose` (agent/src/agent/flow.py), there is no LangGraph
+# checkpointer or remote LangGraph client, and the API does not use ORJSONResponse.
+# Nothing untrusted is passed to orjson.
+vulnerabilities:
+  - id: PYSEC-2026-4403
+    statement: orjson.loads() key hash collision; orjson is never called by our code and no fix exists yet
+    expired_at: 2027-01-10
+  - id: PYSEC-2026-4404
+    statement: orjson.dumps() heap overflow; orjson is never called by our code and no fix exists yet
+    expired_at: 2027-01-10
+  - id: PYSEC-2026-4405
+    statement: orjson.loads() released memoryview; orjson is never called by our code and no fix exists yet
+    expired_at: 2027-01-10
+  - id: PYSEC-2026-4406
+    statement: orjson.dumps() nested array overflow; orjson is never called by our code and no fix exists yet
+    expired_at: 2027-01-10

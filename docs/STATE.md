@@ -110,6 +110,8 @@
   - "Estimated cost" shows $0.00 when all calls are free (`or vector(0)`)
   - Incident page: "View trace" link to Phoenix (`/redirects/traces/<id>`, `PHOENIX_URL`, default `http://127.0.0.1:6006`); hidden when the proposal has no valid trace id
 
+- Security checks on `main` fixed (D56): Prometheus 3.17.0; orjson findings accepted until 2027-01-10 in `.pip-audit-ignore.yaml` (no fixed release exists, we never call it). Re-check orjson before that date
+
 ## Backlog
 - Pre-flight check: test a proposed fix in a sandbox before showing it to the approver; never auto-format after approval (hash binding)
 

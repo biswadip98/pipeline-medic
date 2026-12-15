@@ -52,7 +52,7 @@ services:
   # Prometheus reads the API's /metrics and Grafana draws it (M7-2, D54). Started by
   # `make grafana` only. Prometheus is not published at all: only Grafana talks to it
   prometheus:
-    image: prom/prometheus:v3.13.7@sha256:51c6c8c4b7866c76507995b1a16559e32ea8e96a75f77aba60d681ff40a973b9
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
     profiles: ["metrics"]
     command:
       - --config.file=/etc/prometheus/prometheus.yml
