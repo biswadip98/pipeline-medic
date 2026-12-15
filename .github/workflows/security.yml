@@ -55,7 +55,9 @@ jobs:
       - name: Audit the locked packages
         run: |
           uv export --frozen --no-hashes --all-packages --no-emit-workspace -o requirements.txt
-          uvx --from pip-audit==2.10.1 pip-audit -r requirements.txt --no-deps --disable-pip --strict
+          # Accepted findings come with an end date (.pip-audit-ignore.yaml)
+          IGNORES=$(uv run --no-project --with pyyaml python .github/scripts/pip_audit_ignores.py)
+          uvx --from pip-audit==2.10.1 pip-audit -r requirements.txt --no-deps --disable-pip --strict $IGNORES
 
   # Known vulnerabilities in the dashboard's packages
   npm-audit:
