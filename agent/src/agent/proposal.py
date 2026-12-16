@@ -29,9 +29,21 @@ class Proposal(BaseModel):
         return self
 
 
-def escalation(reason: str) -> Proposal:
+class Escalation(Proposal):
+    """An escalation made by the app, not by the model, with the reason's code.
+
+    Only the app builds this (the model's reply is parsed as a plain Proposal), so a
+    code can never come from model text.
+    """
+
+    # Not part of the dumped proposal: the code is stored beside it, not inside it
+    code: str = Field(default="model_error", exclude=True)
+
+
+def escalation(reason: str, code: str = "model_error") -> Proposal:
     """The safe answer when there is no usable one: hand over to a human."""
-    return Proposal(
+    return Escalation(
+        code=code,
         root_cause="unknown",
         runbook_id="none",
         fix_diff="",

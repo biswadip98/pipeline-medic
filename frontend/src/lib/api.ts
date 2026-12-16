@@ -138,6 +138,21 @@ export async function apiPost(path: string, body: unknown): Promise<PostResult> 
   return { status: response.status, data };
 }
 
+// For server actions that only look: same rules as apiPost, but a GET.
+export async function apiLook(path: string): Promise<PostResult> {
+  const token = await readToken();
+  if (!token) redirect("/login");
+  let response: Response;
+  try {
+    response = await send(path, token);
+  } catch {
+    return { status: 0, data: null };
+  }
+  if (response.status === 401) redirect("/login?expired=1");
+  const data: unknown = await response.json().catch(() => null);
+  return { status: response.status, data };
+}
+
 // For server actions that delete. Same rules as apiPost.
 export async function apiDelete(path: string): Promise<PostResult> {
   const token = await readToken();

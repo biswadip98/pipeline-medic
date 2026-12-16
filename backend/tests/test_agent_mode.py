@@ -51,6 +51,7 @@ def test_the_api_does_not_start_in_agentcore_mode_without_an_arn(
     from backend.app import create_app
 
     monkeypatch.setenv("AGENT_MODE", "agentcore")
-    monkeypatch.delenv("AGENTCORE_RUNTIME_ARN", raising=False)
+    # Empty, not deleted: the real .env may hold the ARN, and the environment wins
+    monkeypatch.setenv("AGENTCORE_RUNTIME_ARN", "")
     with pytest.raises(AgentModeError, match="AGENTCORE_RUNTIME_ARN"):
         create_app(database_url="postgresql://unused")

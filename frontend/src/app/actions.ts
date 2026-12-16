@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { devTokenLogin } from "@/lib/config";
-import { IDLE, type ActionState } from "@/lib/action-state";
-import { apiDelete, apiPost, checkToken, signOutOnServer } from "@/lib/api";
+import { IDLE, type ActionState, type DuplicateNote } from "@/lib/action-state";
+import { apiDelete, apiLook, apiPost, checkToken, signOutOnServer } from "@/lib/api";
 import { refusalMessage } from "@/lib/refusal";
 import { clearToken, readToken, saveToken } from "@/lib/session";
 
@@ -54,6 +54,25 @@ function text(form: FormData, name: string): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
+// Incidents for this very PR and commit, if the API says there are any. Anything
+// odd (no answer, a different shape) means no warning: the report goes ahead.
+async function duplicatesOf(pr: number): Promise<DuplicateNote[]> {
+  const { status, data } = await apiLook(`/pull-requests/${pr}/incidents`);
+  if (status !== 200 || typeof data !== "object" || data === null) return [];
+  const found = (data as { duplicates?: unknown }).duplicates;
+  if (!Array.isArray(found)) return [];
+  return found.flatMap((item: unknown): DuplicateNote[] => {
+    const entry = item as Partial<DuplicateNote> | null;
+    return entry &&
+      typeof entry.id === "string" &&
+      UUID.test(entry.id) &&
+      typeof entry.status === "string" &&
+      typeof entry.created_at === "string"
+      ? [{ id: entry.id, status: entry.status, created_at: entry.created_at }]
+      : [];
+  });
+}
+
 export async function reportIncident(
   _previous: ActionState,
   form: FormData,
@@ -61,6 +80,11 @@ export async function reportIncident(
   const pr = Number(text(form, "pr"));
   if (!Number.isInteger(pr) || pr < 1) {
     return { ...IDLE, error: "Enter the pull request number, such as 13." };
+  }
+  // Warn first, once: "confirm_pr" says this PR's warning was already seen
+  if (text(form, "confirm_pr") !== String(pr)) {
+    const duplicates = await duplicatesOf(pr);
+    if (duplicates.length > 0) return { ...IDLE, pr, duplicates };
   }
   const { status, data } = await apiPost("/incidents", { pr_number: pr });
   // 502: the agent failed, but the incident exists and says so

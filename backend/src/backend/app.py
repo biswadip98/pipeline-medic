@@ -21,6 +21,7 @@ from fastapi import (
     FastAPI,
     Header,
     HTTPException,
+    Path,
     Query,
     Request,
     Response,
@@ -39,6 +40,7 @@ from backend.schemas import (
     Approve,
     AuditEntryOut,
     DecisionOut,
+    DuplicateCheck,
     GitHubSignIn,
     IncidentDetail,
     IncidentSummary,
@@ -224,6 +226,32 @@ def create_app(
             store.audit(connection, "diagnosis.started", incident_id, actor=user.name)
         _diagnose(incident_id, body.pr_number, user)
         return _get(incident_id, user, audited=False)
+
+    # Before a new incident: is there one for this PR at its current commit already?
+    # The dashboard warns on it; creating one anyway stays possible (a re-run of an
+    # old one is a different thing, with its own approval)
+    @app.get("/pull-requests/{pr_number}/incidents")
+    def pull_request_incidents(
+        pr_number: Annotated[int, Path(gt=0)], user: Annotated[User, reader]
+    ) -> DuplicateCheck:
+        try:
+            head: str | None = live_head(pr_number)
+        except Exception as error:  # noqa: BLE001 - no answer means no warning, not an error
+            logger.warning("duplicate check: no head commit (%s)", type(error).__name__)
+            head = None
+        with connect(url) as connection:
+            rows = store.incidents_for_pr(connection, pr_number)
+            store.audit(
+                connection,
+                "incident.duplicate_checked",
+                actor=user.name,
+                pr=pr_number,
+            )
+        incidents = [IncidentSummary(**row) for row in rows]
+        same = [i for i in incidents if head is not None and i.head_sha == head]
+        return DuplicateCheck(
+            pr_number=pr_number, head_sha=head, incidents=incidents, duplicates=same
+        )
 
     @app.get("/incidents")
     def list_incidents(
@@ -501,6 +529,7 @@ def create_app(
                     record["outcome"],
                     record["reason"],
                     record["head_sha"],
+                    store.reason_code_of(record),
                 )
                 store.audit(
                     connection,
@@ -509,6 +538,7 @@ def create_app(
                     actor=user.name,
                     proposal_id=str(proposal_id),
                     outcome=record["outcome"],
+                    reason_code=store.reason_code_of(record),
                     runbook_id=record["runbook_id"],
                     diff_sha256=store.diff_hash(record["proposal"]),
                 )
@@ -525,7 +555,12 @@ def create_app(
             logger.error("diagnosis of incident %s failed: %s", incident_id, name)
             with connect(url) as connection:
                 store.finish_incident(
-                    connection, incident_id, "failed", f"agent failed ({name})", None
+                    connection,
+                    incident_id,
+                    "failed",
+                    f"agent failed ({name})",
+                    None,
+                    "agent_failed",
                 )
                 store.audit(
                     connection,

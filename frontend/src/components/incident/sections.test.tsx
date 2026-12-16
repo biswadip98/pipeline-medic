@@ -48,6 +48,21 @@ describe("incident sections", () => {
     expect(screen.getByText(/no fix to check/)).toBeInTheDocument();
   });
 
+  it("shows the reason code and its words for an escalation", () => {
+    const escalated = {
+      ...proposal,
+      outcome: "escalated",
+      proposal: null,
+      reason: "No failed CI job found for PR #28.",
+      reason_code: "no_failed_run",
+      reason_label: "The PR has no failed CI run (already fixed, or CI has not run)",
+    };
+    render(<RootCause proposal={escalated} />);
+    expect(screen.getByText("no_failed_run")).toBeInTheDocument();
+    expect(screen.getByText(/already fixed/)).toBeInTheDocument();
+    expect(screen.getByText("No failed CI job found for PR #28.")).toBeInTheDocument();
+  });
+
   it("shows why the guardrail blocked a fix", () => {
     render(<Guardrail proposal={{ ...proposal, guardrail_failures: ["too long"] }} />);
     expect(screen.getByText("Blocked")).toBeInTheDocument();

@@ -5,6 +5,7 @@
 ## First steps
 - M8-3b fix: deploy role trust policy now matches GitHub's immutable `sub` (D60); applied. Next: re-run `deploy-agent`.
 - M8-3b applied (D60): runtime READY, `.env` set to `AGENT_MODE=agentcore`. Next: one real incident, then destroy.
+- D61: every escalation has a reason code (local now; cloud after the next `deploy-agent` image) and the dashboard warns before a duplicate incident for the same PR and commit.
 - M8-3c (after you approve the plan in D60): merge the PR, run the `deploy-agent` workflow and approve it, `terraform apply -var agent_image_digest=<digest>`, set `AGENT_MODE=agentcore` and `AGENTCORE_RUNTIME_ARN` in `.env`, read the first log line (credential source, log group name), run one real diagnosis, then destroy when the demo is over
 - Restart `make api` and `make grafana-down && make grafana` (so Prometheus drops the old 8010 target), then look at the Ops page, Grafana and a "View trace" link with real incidents
 - Look at a real `medic diagnose` trace in Phoenix (`make traces`) with the real model

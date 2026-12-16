@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { StatusBadge } from "@/components/status-badge";
+import { ReasonBadge, StatusBadge } from "@/components/status-badge";
 import {
   Table,
   TableBody,
@@ -27,6 +27,7 @@ export function IncidentList({ incidents }: { incidents: IncidentSummary[] }) {
         <TableRow>
           <TableHead>Pull Request</TableHead>
           <TableHead>Status</TableHead>
+          <TableHead>Why No Fix</TableHead>
           <TableHead>Runbook</TableHead>
           <TableHead>Created By</TableHead>
           <TableHead>Created</TableHead>
@@ -45,6 +46,13 @@ export function IncidentList({ incidents }: { incidents: IncidentSummary[] }) {
             </TableCell>
             <TableCell>
               <StatusBadge status={incident.status} />
+            </TableCell>
+            <TableCell>
+              {incident.reason_code ? (
+                <ReasonBadge code={incident.reason_code} label={incident.reason_label} />
+              ) : (
+                "–"
+              )}
             </TableCell>
             <TableCell translate="no">{incident.runbook_id ?? "–"}</TableCell>
             <TableCell translate="no">{incident.created_by ?? "–"}</TableCell>
