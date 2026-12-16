@@ -32,3 +32,48 @@ variable "retention_days" {
   type        = number
   default     = 7
 }
+
+variable "agent_image_digest" {
+  description = "Digest of the agent image in ECR, as printed by the deploy-agent workflow (sha256:...). The runtime is pinned to it, never to a tag"
+  type        = string
+
+  validation {
+    condition     = can(regex("^sha256:[0-9a-f]{64}$", var.agent_image_digest))
+    error_message = "agent_image_digest must look like sha256: followed by 64 hex characters."
+  }
+}
+
+variable "agent_runtime_name" {
+  description = "Name of the AgentCore runtime (letters, digits and underscores only)"
+  type        = string
+  default     = "pipeline_medic_agent"
+
+  validation {
+    condition     = can(regex("^[a-zA-Z][a-zA-Z0-9_]{0,47}$", var.agent_runtime_name))
+    error_message = "The runtime name must start with a letter and use only letters, digits and underscores."
+  }
+}
+
+variable "groq_model" {
+  description = "Groq model the agent asks (the one the evals used). Not a secret"
+  type        = string
+  default     = "qwen/qwen3.8-27b"
+}
+
+variable "log_retention_days" {
+  description = "Days the runtime's logs are kept (1 is the lowest CloudWatch allows)"
+  type        = number
+  default     = 1
+}
+
+variable "session_idle_seconds" {
+  description = "A session with no request for this long ends and stops costing. Every diagnosis uses a new session, so nothing is gained by keeping it (AgentCore allows 60 to 28800)"
+  type        = number
+  default     = 60
+}
+
+variable "session_max_seconds" {
+  description = "Longest a session may live, so that a stuck diagnosis cannot bill for hours (AgentCore allows 60 to 28800; must not be below the idle time)"
+  type        = number
+  default     = 900
+}

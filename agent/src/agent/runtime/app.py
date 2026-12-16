@@ -52,6 +52,17 @@ class Config:
     extra_hosts: tuple[str, ...] = field(default_factory=tuple)
     endpoint_url: str | None = None
 
+    def allowed_hosts(self) -> set[str]:
+        """Everything beyond the fixed list: named AWS hosts, the platform's credential
+        address, and the deployer's stand-ins (none in the cloud)."""
+        return (
+            egress.aws_hosts(
+                self.region, self.ledger_bucket, bedrock=self.provider == "bedrock"
+            )
+            | egress.credential_hosts(os.environ)
+            | set(self.extra_hosts)
+        )
+
     @classmethod
     def from_env(cls) -> "Config":
         env = os.environ
@@ -147,6 +158,18 @@ class Runtime:
             "AGENT_RUNTIME": "cloud",
         }
 
+    def facts(self) -> dict[str, str]:
+        """What to look at in the first log line of a new deployment. No secrets."""
+        signer = getattr(self.s3, "_request_signer", None)
+        method = getattr(getattr(signer, "_credentials", None), "method", None)
+        return {
+            "credentials": str(method or "unknown"),
+            "region": self.config.region,
+            "provider": self.config.provider,
+            "model": self.config.model,
+            "egress_hosts": ",".join(sorted(self.config.allowed_hosts())),
+        }
+
     def ledger(self) -> CallLedger:
         return S3CallLedger(self.s3, self.config.ledger_bucket, self.config.ledger_key)
 
@@ -174,10 +197,13 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
     def get() -> Runtime:
         if "runtime" not in box:
             config = Config.from_env()
-            restore = egress.install(config.extra_hosts)  # first, before any connection
+            restore = egress.install(
+                config.allowed_hosts()
+            )  # first, before any connection
             try:
                 box["runtime"] = Runtime(config)
                 logs.setup(box["runtime"].scrub)
+                logger.info("runtime started", extra=box["runtime"].facts())
             except BaseException:
                 restore()
                 raise

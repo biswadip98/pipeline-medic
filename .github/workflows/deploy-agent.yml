@@ -1,0 +1,86 @@
+# Builds the agent image, scans it and pushes it to ECR. Started by hand; the job runs
+# in the GitHub environment "aws-demo", so a required reviewer (biswadip98) must approve
+# it, and only `main` may use that environment. AWS login is OIDC: no stored key.
+# It does not touch the AgentCore runtime: a person runs `terraform apply` with the
+# digest this prints (D60).
+name: deploy-agent
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-agent
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  # The role from infra/terraform/main (github_deploy_role_arn). It can push to one
+  # repository and do nothing else; an account id is not a secret
+  ROLE_ARN: arn:aws:iam::710668640998:role/pipeline-medic-github-deploy
+  REPOSITORY: pipeline-medic
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    # ARM64, because that is what AgentCore runs: no emulation
+    runs-on: ubuntu-24.04-arm
+    environment: aws-demo
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the image
+        run: make agent-image
+      # Before any AWS login: an image with a fixable HIGH or CRITICAL finding is never pushed
+      - name: Scan the image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: pipeline-medic-agent:dev
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          trivyignores: .trivyignore.yaml
+          exit-code: 1
+      - name: Log in to AWS (OIDC)
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ env.ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Log in to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
+      - name: Push, and print the digest
+        id: push
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          set -euo pipefail
+          tag="git-${GITHUB_SHA::12}"
+          image="${REGISTRY}/${REPOSITORY}"
+          # Tags in this repository cannot be overwritten: a second run of the same
+          # commit reuses what is there
+          if digest=$(aws ecr describe-images --repository-name "$REPOSITORY" \
+              --image-ids imageTag="$tag" --query 'imageDetails[0].imageDigest' --output text 2>/dev/null); then
+            echo "Tag $tag already exists; not pushing again."
+          else
+            docker tag pipeline-medic-agent:dev "${image}:${tag}"
+            docker push "${image}:${tag}"
+            digest=$(aws ecr describe-images --repository-name "$REPOSITORY" \
+              --image-ids imageTag="$tag" --query 'imageDetails[0].imageDigest' --output text)
+          fi
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "unexpected digest"; exit 1; }
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Agent image pushed"
+            echo
+            echo "Digest: \`${digest}\`"
+            echo
+            echo "Next, from your laptop: \`terraform apply -var agent_image_digest=${digest}\` in \`infra/terraform/main\`"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -35,6 +35,23 @@ make tf-scan    # trivy: HIGH and CRITICAL misconfigurations fail
 
 CI runs both on every pull request (job `terraform`). CI cannot touch AWS.
 
+## The agent runtime (M8-3b, D60)
+
+`main/agentcore.tf` makes the AgentCore runtime, the role it runs as and its log group (kept 1 day). The
+runtime is pinned to an image **digest**, so there is a fixed order:
+
+```
+# 1. GitHub: Actions tab, "deploy-agent", Run workflow (branch main), approve it. It prints the digest.
+# 2. Apply with that digest (needs uv and your AWS login: a step turns on MMDSv2)
+export AWS_PROFILE=pipeline-medic
+cd infra/terraform/main
+terraform plan  -var agent_image_digest=sha256:<digest>
+terraform apply -var agent_image_digest=sha256:<digest>
+# 3. In .env:  AGENT_MODE=agentcore   AGENTCORE_RUNTIME_ARN=$(terraform output -raw agent_runtime_arn)
+```
+
+A new image means a new digest and another `apply`. `terraform destroy` removes the runtime, its role and its log group.
+
 ## Budget alarm
 
 A $5 AWS budget alarm already exists. It was created by hand on 11 Dec 2026 and is not managed by Terraform, so `terraform destroy` leaves it alone.

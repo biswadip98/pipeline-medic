@@ -47,15 +47,21 @@ class FakeS3:
         self.puts: list[dict[str, Any]] = []
         self.before_put: Callable[[], None] | None = None
         self.fail: str | None = None
+        self.fail_put: str | None = None
+        self.denied_reads_while_missing = False
 
     def get_object(self, Bucket: str, Key: str) -> dict[str, Any]:
         if self.fail:
             raise client_error(self.fail)
         if self.body is None:
-            raise client_error("NoSuchKey")
+            raise client_error(
+                "AccessDenied" if self.denied_reads_while_missing else "NoSuchKey"
+            )
         return {"ETag": f'"v{self.version}"', "Body": io.BytesIO(self.body)}
 
     def put_object(self, **options: Any) -> None:
+        if self.fail_put:
+            raise client_error(self.fail_put)
         if self.before_put:
             hook, self.before_put = self.before_put, None
             hook()
@@ -81,9 +87,8 @@ def ledger(s3: FakeS3, now: datetime = NOON) -> S3CallLedger:
 
 @pytest.mark.parametrize(
     "host",
-    ["api.groq.com", "api.github.com", "s3.us-east-1.amazonaws.com",
-     "secretsmanager.us-east-1.amazonaws.com", "127.0.0.1", "localhost",
-     "169.254.170.2", "productionresultssa1.blob.core.windows.net"],
+    ["api.groq.com", "api.github.com", "127.0.0.1", "localhost", "169.254.169.254",
+     "productionresultssa1.blob.core.windows.net"],
 )  # fmt: skip
 def test_allowed_hosts(host: str) -> None:
     assert egress.host_allowed(host)
@@ -92,10 +97,56 @@ def test_allowed_hosts(host: str) -> None:
 @pytest.mark.parametrize(
     "host",
     ["example.com", "evil.com", "api.groq.com.evil.com", "amazonaws.com.evil.com",
-     "github.com", "10.0.0.5", "8.8.8.8", "huggingface.co", "notamazonaws.com"],
+     "github.com", "10.0.0.5", "8.8.8.8", "huggingface.co", "notamazonaws.com",
+     "s3.us-east-1.amazonaws.com", "secretsmanager.us-east-1.amazonaws.com",
+     "169.254.170.2", "sts.us-east-1.amazonaws.com", "evil.s3.us-east-1.amazonaws.com"],
 )  # fmt: skip
 def test_refused_hosts(host: str) -> None:
     assert not egress.host_allowed(host)
+
+
+def test_only_the_named_aws_hosts_are_reachable() -> None:
+    named = egress.aws_hosts("us-east-1", "my-bucket")
+    assert "secretsmanager.us-east-1.amazonaws.com" in named
+    assert "my-bucket.s3.us-east-1.amazonaws.com" in named
+    assert not any("bedrock" in h for h in named)
+    assert "bedrock-runtime.us-east-1.amazonaws.com" in egress.aws_hosts(
+        "us-east-1", "b", bedrock=True
+    )
+    assert egress.host_allowed("my-bucket.s3.us-east-1.amazonaws.com", named)
+    # Another bucket, another service, another region: all refused
+    for other in (
+        "other-bucket.s3.us-east-1.amazonaws.com",
+        "ec2.us-east-1.amazonaws.com",
+        "secretsmanager.eu-west-1.amazonaws.com",
+    ):
+        assert not egress.host_allowed(other, named)
+
+
+def test_the_platform_credential_address_is_allowed_only_when_it_names_one() -> None:
+    assert egress.credential_hosts({}) == set()
+    assert egress.credential_hosts(
+        {"AWS_CONTAINER_CREDENTIALS_RELATIVE_URI": "/v2/credentials/x"}
+    ) == {"169.254.170.2"}
+    assert egress.credential_hosts(
+        {"AWS_CONTAINER_CREDENTIALS_FULL_URI": "http://169.254.170.23/creds"}
+    ) == {"169.254.170.23"}
+
+
+def test_the_app_builds_its_list_from_its_config(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("AWS_CONTAINER_CREDENTIALS_FULL_URI", raising=False)
+    monkeypatch.delenv("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI", raising=False)
+    hosts = Config(ledger_bucket="b1").allowed_hosts()
+    assert "b1.s3.us-east-1.amazonaws.com" in hosts
+    assert not any(
+        "amazonaws.com" in h
+        and "b1" not in h
+        and "secrets" not in h
+        and not h.startswith("s3.")
+        for h in hosts
+    )
 
 
 def test_extra_hosts_are_only_what_the_deployer_names() -> None:
@@ -175,7 +226,23 @@ def test_a_lost_race_cannot_take_the_last_call() -> None:
 
 def test_no_ledger_no_call() -> None:
     s3 = FakeS3()
-    s3.fail = "AccessDenied"
+    s3.fail = "InternalError"
+    with pytest.raises(BudgetExceeded, match="cannot be used"):
+        ledger(s3).reserve("1@a")
+
+
+def test_without_list_permission_a_missing_ledger_is_made_but_never_replaced() -> None:
+    # S3 says AccessDenied (not NoSuchKey) for a missing key when the role cannot list
+    s3 = FakeS3()
+    s3.denied_reads_while_missing = True
+    ledger(s3).reserve("1@a")
+    assert s3.puts[0]["IfNoneMatch"] == "*" and len(s3.lines()) == 1
+
+
+def test_a_role_with_no_write_access_makes_no_call() -> None:
+    s3 = FakeS3()
+    s3.fail_put = "AccessDenied"
+    s3.denied_reads_while_missing = True
     with pytest.raises(BudgetExceeded, match="cannot be used"):
         ledger(s3).reserve("1@a")
 
