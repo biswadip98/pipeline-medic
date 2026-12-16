@@ -15,6 +15,15 @@ variable "github_repo" {
   }
 }
 
+# This repository has "immutable subject" turned on (see `gh api
+# repos/<repo>/actions/oidc/customization/sub`), so GitHub puts numeric owner and repo ids
+# in the token's `sub`. The ids cannot be reused by a renamed or re-created repository.
+variable "github_sub_prefix" {
+  description = "The start of the OIDC sub claim GitHub sends for this repository"
+  type        = string
+  default     = "repo:biswadip98@86402964/pipeline-medic@1481660818"
+}
+
 variable "github_environment" {
   description = "GitHub environment whose jobs may assume the deploy role, besides the main branch"
   type        = string
