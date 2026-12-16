@@ -4,7 +4,14 @@ from datetime import datetime
 from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from agent.reasons import REASONS
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    computed_field,
+)
 
 
 class NewIncident(BaseModel):
@@ -20,11 +27,18 @@ class IncidentSummary(BaseModel):
     head_sha: str | None
     status: str
     reason: str
+    # Why there is no fix, as a code (D61); None for a proposed fix
+    reason_code: str | None = None
     created_by: str | None
     # The runbook of the newest proposal, so that a list can show it
     runbook_id: str | None = None
     created_at: datetime
     updated_at: datetime
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def reason_label(self) -> str | None:
+        return REASONS.get(self.reason_code) if self.reason_code else None
 
 
 class ProposalOut(BaseModel):
@@ -32,6 +46,7 @@ class ProposalOut(BaseModel):
     outcome: str
     status: str
     reason: str
+    reason_code: str | None = None
     runbook_id: str | None
     head_sha: str
     proposal: dict[str, Any] | None
@@ -47,6 +62,22 @@ class ProposalOut(BaseModel):
     # When the window to approve this proposal ends, and whether it already has
     expires_at: datetime | None = None
     expired: bool = False
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def reason_label(self) -> str | None:
+        return REASONS.get(self.reason_code) if self.reason_code else None
+
+
+class DuplicateCheck(BaseModel):
+    """What the dashboard asks before it creates an incident for a PR."""
+
+    pr_number: int
+    # The PR's commit right now; None when GitHub could not be asked
+    head_sha: str | None
+    incidents: list[IncidentSummary]
+    # The incidents that are for this very commit
+    duplicates: list[IncidentSummary]
 
 
 class DecisionOut(BaseModel):

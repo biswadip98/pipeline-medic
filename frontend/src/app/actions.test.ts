@@ -33,9 +33,10 @@ function form(fields: Record<string, string>): FormData {
 }
 
 function answer(status: number, body: unknown) {
+  // A new Response per call: a body can be read only once
   return vi
     .spyOn(globalThis, "fetch")
-    .mockResolvedValue(new Response(JSON.stringify(body), { status }));
+    .mockImplementation(async () => new Response(JSON.stringify(body), { status }));
 }
 
 const APPROVE = { incident_id: INCIDENT, proposal_id: PROPOSAL, proposal_hash: HASH };
@@ -140,7 +141,11 @@ describe("reportIncident", () => {
     await expect(reportIncident(IDLE, form({ pr: "13" }))).rejects.toThrow(
       `NEXT_REDIRECT /incidents/${INCIDENT}`,
     );
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ pr_number: 13 });
+    // The first call only asks whether the PR has an incident; the second makes one
+    expect(String(fetchMock.mock.calls[0][0])).toBe(
+      "http://127.0.0.1:8000/pull-requests/13/incidents",
+    );
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({ pr_number: 13 });
   });
 
   it("opens the incident even when the agent failed, so the failure is visible", async () => {
@@ -164,6 +169,60 @@ describe("reportIncident", () => {
     const { reportIncident } = await import("@/app/actions");
     const state = await reportIncident(IDLE, form({ pr: "13" }));
     expect(state.error).not.toBeNull();
+  });
+});
+
+describe("reportIncident duplicate warning", () => {
+  const OLD = {
+    id: "44444444-4444-4444-8444-444444444444",
+    status: "resolved",
+    created_at: "2026-12-16T09:21:14Z",
+  };
+
+  // One answer for the check (GET) and another for creating (POST)
+  function answers(check: { status: number; body: unknown }) {
+    return vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) =>
+      init?.method === "POST"
+        ? new Response(JSON.stringify({ id: INCIDENT }), { status: 201 })
+        : new Response(JSON.stringify(check.body), { status: check.status }),
+    );
+  }
+
+  it("holds the report back and shows the existing incident", async () => {
+    const fetchMock = answers({ status: 200, body: { duplicates: [OLD], incidents: [OLD] } });
+    const { reportIncident } = await import("@/app/actions");
+    const state = await reportIncident(IDLE, form({ pr: "28" }));
+    expect(state).toEqual({ error: null, done: false, pr: 28, duplicates: [OLD] });
+    expect(fetchMock.mock.calls.every(([, init]) => init?.method !== "POST")).toBe(true);
+  });
+
+  it("creates the incident once the warning for that PR was confirmed", async () => {
+    const fetchMock = answers({ status: 200, body: { duplicates: [OLD] } });
+    const { reportIncident } = await import("@/app/actions");
+    await expect(
+      reportIncident(IDLE, form({ pr: "28", confirm_pr: "28" })),
+    ).rejects.toThrow(`NEXT_REDIRECT /incidents/${INCIDENT}`);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("checks again when the number changed after the warning", async () => {
+    answers({ status: 200, body: { duplicates: [OLD] } });
+    const { reportIncident } = await import("@/app/actions");
+    const state = await reportIncident(IDLE, form({ pr: "29", confirm_pr: "28" }));
+    expect(state.pr).toBe(29);
+  });
+
+  it.each([
+    [200, { duplicates: [] }],
+    [500, { detail: "x" }],
+    [200, { duplicates: [{ id: "not-a-uuid", status: "resolved", created_at: "x" }] }],
+    [200, "nonsense"],
+  ])("goes ahead when the check says nothing useful (%s)", async (status, body) => {
+    answers({ status, body });
+    const { reportIncident } = await import("@/app/actions");
+    await expect(reportIncident(IDLE, form({ pr: "28" }))).rejects.toThrow(
+      `NEXT_REDIRECT /incidents/${INCIDENT}`,
+    );
   });
 });
 

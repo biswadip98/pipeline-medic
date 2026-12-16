@@ -24,6 +24,9 @@ export interface IncidentSummary {
   head_sha: string | null;
   status: string;
   reason: string;
+  // Why there is no fix (D61): a code and its words; null for a proposed fix
+  reason_code?: string | null;
+  reason_label?: string | null;
   created_by: string | null;
   runbook_id: string | null;
   created_at: string;
@@ -35,6 +38,8 @@ export interface ProposalRecord {
   outcome: string;
   status: string;
   reason: string;
+  reason_code?: string | null;
+  reason_label?: string | null;
   runbook_id: string | null;
   head_sha: string;
   proposal: FixProposal | null;
@@ -185,4 +190,12 @@ export interface Me {
   name: string;
   role: string;
   via: "github" | "token";
+}
+
+// The answer to "is there already an incident for this PR at its commit?"
+export interface DuplicateCheck {
+  pr_number: number;
+  head_sha: string | null;
+  incidents: IncidentSummary[];
+  duplicates: IncidentSummary[];
 }

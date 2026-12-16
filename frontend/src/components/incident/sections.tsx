@@ -3,7 +3,7 @@ import { AuditEntries } from "@/components/audit-entries";
 import { DiffView } from "@/components/diff-view";
 import { ExpiryGate } from "@/components/expiry-gate";
 import { RerunButton } from "@/components/rerun-button";
-import { StatusBadge, ToneBadge } from "@/components/status-badge";
+import { ReasonBadge, StatusBadge, ToneBadge } from "@/components/status-badge";
 import {
   Card,
   CardContent,
@@ -81,6 +81,9 @@ export function RootCause({ proposal }: { proposal: ProposalRecord | undefined }
       ) : (
         <div className="space-y-2 text-sm">
           <ToneBadge tone="warning">Escalated to a human</ToneBadge>
+          <p>
+            <ReasonBadge code={proposal.reason_code} label={proposal.reason_label} />
+          </p>
           <p className="break-words text-muted-foreground">{proposal.reason}</p>
         </div>
       )}

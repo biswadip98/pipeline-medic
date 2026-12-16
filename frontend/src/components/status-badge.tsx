@@ -33,6 +33,25 @@ export function StatusBadge({ status }: { status: string }) {
   return <Badge className={cn(TONES[known.tone])}>{known.label}</Badge>;
 }
 
+// Why a run ended without a fix (D61): the words first, the code for searching and charts
+export function ReasonBadge({
+  code,
+  label,
+}: {
+  code: string | null | undefined;
+  label?: string | null;
+}) {
+  if (!code) return null;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2 text-sm">
+      <span>{label ?? code}</span>
+      <code translate="no" className="rounded bg-muted px-1.5 py-0.5 text-xs">
+        {code}
+      </code>
+    </span>
+  );
+}
+
 export function ToneBadge({ tone, children }: { tone: Tone; children: React.ReactNode }) {
   return <Badge className={cn(TONES[tone])}>{children}</Badge>;
 }

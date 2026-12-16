@@ -163,7 +163,7 @@ def ask(provider: Provider, evidence: str) -> Proposal:
             return parse_reply(reply)
         except BudgetExceeded as error:
             # Asking again cannot help, and the reason is for the human to read
-            return escalation(str(error))
+            return escalation(str(error), "cap")
         except ProviderError as error:
             failure = str(error)
         except ValidationError:

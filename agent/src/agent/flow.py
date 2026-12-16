@@ -57,14 +57,15 @@ class State(TypedDict, total=False):
     proposal: Proposal
     outcome: Outcome
     reason: str
+    reason_code: str | None
     failures: list[str]
     saved: Path
     record: dict[str, Any]
     trace_id: str
 
 
-def _escalate(reason: str) -> State:
-    return {"outcome": "escalated", "reason": reason}
+def _escalate(reason: str, code: str) -> State:
+    return {"outcome": "escalated", "reason": reason, "reason_code": code}
 
 
 def numbered(text: str) -> str:
@@ -108,13 +109,15 @@ class Steps:
             head_sha = head_commit(self.deps.server, state["pr"])
             evidence = collect(self.deps.server, state["pr"])
         except EvidenceError as error:
-            return _escalate(f"could not collect evidence: {error}")
+            return _escalate(f"could not collect evidence: {error}", "evidence_error")
         # The tool says so in words instead of giving a job's log
         if not evidence.logs.startswith("=== job:"):
+            # The only such answer is "No failed CI job found": a PR that is already
+            # fixed (or whose CI has not run) is not a failure to diagnose
             return {
                 "head_sha": head_sha,
                 "evidence": evidence,
-                **_escalate(evidence.logs),
+                **_escalate(evidence.logs, "no_failed_run"),
             }
         return {"head_sha": head_sha, "evidence": evidence}
 
@@ -126,14 +129,19 @@ class Steps:
             except Exception as error:  # noqa: BLE001 - no search means no fix
                 name = type(error).__name__
                 tracing.set_attrs(span, **{"error.type": name})
-                return _escalate(f"runbook search failed ({name}). Try `make index`")
+                return _escalate(
+                    f"runbook search failed ({name}). Try `make index`", "search_error"
+                )
             matches = [] if result == NO_MATCH else result
             _trace_matches(span, matches)
         # Before the match: no runbook covers a test that fails only sometimes
         if looks_flaky(logs):
-            return {"matches": matches, **_escalate(FLAKY)}
+            return {"matches": matches, **_escalate(FLAKY, "flaky")}
         if not matches:
-            return {"matches": [], **_escalate("NO_MATCH: no runbook fits this log")}
+            return {
+                "matches": [],
+                **_escalate("NO_MATCH: no runbook fits this log", "no_match"),
+            }
         # Only now, with a runbook in hand: memory adds hints to a fix, it never makes one
         signature = failure_signature(logs)
         with tracing.span("memory.recall", "RETRIEVER") as span:
@@ -158,7 +166,9 @@ class Steps:
         incident = f"{state['pr']}@{state['head_sha']}"
         proposal = self.deps.propose(prompt, incident)
         if proposal.escalate:
-            return {"proposal": proposal, **_escalate(proposal.reason)}
+            # The app's own escalations carry a code; one from the model's reply never does
+            code = getattr(proposal, "code", "model_escalated")
+            return {"proposal": proposal, **_escalate(proposal.reason, code)}
         return {"proposal": proposal}
 
     def guard(self, state: State) -> State:
@@ -189,8 +199,13 @@ class Steps:
             )
         if failures:
             reason = "guardrail: " + "; ".join(failures)
-            return {"outcome": "rejected", "reason": reason, "failures": failures}
-        return {"outcome": "proposed", "reason": proposal.reason}
+            return {
+                "outcome": "rejected",
+                "reason": reason,
+                "reason_code": "guardrail",
+                "failures": failures,
+            }
+        return {"outcome": "proposed", "reason": proposal.reason, "reason_code": None}
 
     def save(self, state: State) -> State:
         now = datetime.now(UTC)
@@ -205,6 +220,7 @@ class Steps:
             "time": now.isoformat(),
             "outcome": state["outcome"],
             "reason": state["reason"],
+            "reason_code": state.get("reason_code"),
             "runbook_id": matches[0].runbook_id if matches else None,
             "matches": [
                 {k: v for k, v in asdict(m).items() if k != "text"} for m in matches

@@ -304,3 +304,62 @@ def test_secrets_in_a_recalled_memory_never_reach_the_prompt_or_the_log(run) -> 
     state = run(model=model, recall=lambda sig: real_recall(lambda: Fake(), sig))
     assert secret not in model.asked[0][-1]["content"]
     assert secret not in state["saved"].read_text()
+
+
+# Every run that does not end in a fix says why, as a code from agent.reasons (D61)
+def code_of(state: dict) -> str | None:
+    return saved(state)["reason_code"]
+
+
+def test_a_pr_with_no_failed_run_says_so(run) -> None:
+    github = FakeGitHub("py-lint")
+    github.failed = False
+    state = run(model=Scripted(), github=github)
+    assert code_of(state) == "no_failed_run"
+
+
+def test_flaky_and_unmatched_logs_have_their_own_codes(run) -> None:
+    assert code_of(run("flaky-test")) == "flaky"
+    assert code_of(run("workflow-bad-action")) == "no_match"
+
+
+def test_a_model_that_hands_over_has_the_model_code(run) -> None:
+    escalating = Scripted(
+        runbook_id="none", fix_diff="", files_changed=[], escalate=True
+    )
+    state = run(model=escalating)
+    assert state["outcome"] == "escalated" and code_of(state) == "model_escalated"
+
+
+def test_a_failing_model_has_the_model_error_code(run) -> None:
+    state = run(model=Scripted(root_cause=""))
+    assert state["outcome"] == "escalated" and code_of(state) == "model_error"
+
+
+def test_the_call_limit_has_the_cap_code(run, tmp_path: Path) -> None:
+    ledger = CallLedger(tmp_path / "calls.jsonl")
+    bad = Scripted(root_cause="")
+    for _ in range(2):
+        run(model=bad, ledger=ledger)
+    assert code_of(run(model=bad, ledger=ledger)) == "cap"
+
+
+def test_a_rejected_fix_has_the_guardrail_code_and_a_good_one_none(run) -> None:
+    rejected = run(model=Scripted(fix_diff=FIX + "+# [REDACTED]\n"))
+    assert code_of(rejected) == "guardrail"
+    assert code_of(run(model=Scripted())) is None
+
+
+def test_a_broken_search_has_the_search_code(run, tmp_path: Path) -> None:
+    allowlist = Allowlist(tmp_path / "shoplite")
+
+    def broken(log: str) -> list:
+        raise OSError("database is down")
+
+    server = build_server(
+        allowlist, FakeGitHub("py-lint"), AuditLog(tmp_path / "a.jsonl")
+    )
+    deps = Deps(
+        server, allowlist, broken, lambda e, i: ask(MockProvider(), e), tmp_path
+    )
+    assert code_of(diagnose(8, deps)) == "search_error"

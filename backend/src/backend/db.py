@@ -116,6 +116,11 @@ ALTER TABLE proposals ADD COLUMN IF NOT EXISTS trace_id text;
 -- incident's creator, and four-eyes must hold for them too
 ALTER TABLE proposals ADD COLUMN IF NOT EXISTS requested_by uuid REFERENCES users(id);
 
+-- Why a run did not end in a fix: a code from agent.reasons (D61). NULL for a proposed
+-- fix and for rows made before this column existed
+ALTER TABLE incidents ADD COLUMN IF NOT EXISTS reason_code text;
+ALTER TABLE proposals ADD COLUMN IF NOT EXISTS reason_code text;
+
 -- One row per model call the agent made for a proposal (D54): tokens, time and
 -- estimated cost, kept for the metrics. cost_usd is NULL when no price is known
 CREATE TABLE IF NOT EXISTS model_calls (

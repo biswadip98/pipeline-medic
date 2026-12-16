@@ -8,6 +8,7 @@ from typing import Any
 from uuid import UUID
 
 import psycopg
+from agent.reasons import valid_code
 from psycopg.types.json import Jsonb
 
 # The actor of a request whose token was missing or wrong
@@ -17,7 +18,8 @@ SESSION_PREFIX = "pms_"
 SESSION_HOURS = 8
 # Listed one by one: the incident's created_by is the creator's name, not an id
 INCIDENT_COLUMNS = (
-    "i.id, i.pr_number, i.head_sha, i.status, i.reason, i.created_at, i.updated_at,"
+    "i.id, i.pr_number, i.head_sha, i.status, i.reason, i.reason_code,"
+    " i.created_at, i.updated_at,"
     " u.name AS created_by,"
     " (SELECT p.runbook_id FROM proposals p WHERE p.incident_id = i.id"
     " ORDER BY p.created_at DESC, p.id LIMIT 1) AS runbook_id"
@@ -129,12 +131,37 @@ def finish_incident(
     status: str,
     reason: str,
     head_sha: str | None,
+    reason_code: str | None = None,
 ) -> None:
     connection.execute(
-        "UPDATE incidents SET status = %s, reason = %s, head_sha = %s,"
-        " updated_at = now() WHERE id = %s",
-        (status, reason, head_sha, incident_id),
+        "UPDATE incidents SET status = %s, reason = %s, reason_code = %s,"
+        " head_sha = %s, updated_at = now() WHERE id = %s",
+        (status, reason, reason_code, head_sha, incident_id),
     )
+
+
+def reason_code_of(record: dict[str, Any]) -> str | None:
+    """The record's reason code: none for a fix, a known code for everything else.
+
+    The record may come from another system (the cloud agent), so a missing or
+    unknown code is stored as "unknown" instead of being trusted.
+    """
+    return (
+        None
+        if record["outcome"] == "proposed"
+        else valid_code(record.get("reason_code"))
+    )
+
+
+def incidents_for_pr(
+    connection: psycopg.Connection, pr_number: int, limit: int = 20
+) -> list[dict[str, Any]]:
+    return connection.execute(
+        f"SELECT {INCIDENT_COLUMNS} FROM incidents i"
+        " LEFT JOIN users u ON u.id = i.created_by"
+        " WHERE i.pr_number = %s ORDER BY i.created_at DESC, i.id LIMIT %s",
+        (pr_number, limit),
+    ).fetchall()
 
 
 def diff_hash(proposal: dict[str, Any] | None) -> str | None:
@@ -153,8 +180,8 @@ def add_proposal(
     row = connection.execute(
         "INSERT INTO proposals (incident_id, outcome, status, reason, runbook_id,"
         " head_sha, proposal, diff_sha256, guardrail_failures, matches, files_read,"
-        " signature, past_incidents, requested_by, trace_id)"
-        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+        " signature, past_incidents, requested_by, trace_id, reason_code)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
         " RETURNING id",
         (
             incident_id,
@@ -172,6 +199,7 @@ def add_proposal(
             Jsonb(record.get("past_incidents", [])),
             requested_by,
             record.get("trace_id"),
+            reason_code_of(record),
         ),
     ).fetchone()
     assert row is not None
