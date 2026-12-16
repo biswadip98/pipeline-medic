@@ -30,12 +30,11 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, generate_latest
 
 from backend import approvals, events, metrics, rerun, store
-from backend.agent_mode import agent_mode, require_wired
 from backend.approvals import HeadCommit, Refusal, User
 from backend.db import connect, init_db
 from backend.executor import Executor, real_hub
 from backend.github_login import GitHubUnavailable, Verifier, real_verifier
-from backend.runner import Diagnose, run_agent, run_head_commit
+from backend.runner import Diagnose, runners
 from backend.schemas import (
     Approve,
     AuditEntryOut,
@@ -93,8 +92,8 @@ def approval_ttl(setting: str | None) -> timedelta:
 
 def create_app(
     database_url: str | None = None,
-    diagnose: Diagnose = run_agent,
-    live_head: HeadCommit = run_head_commit,
+    diagnose: Diagnose | None = None,
+    live_head: HeadCommit | None = None,
     approval_ttl_minutes: int | None = None,
     execute: Callable[[UUID], None] | None = None,
     events_poll_seconds: float = 1.0,
@@ -105,7 +104,10 @@ def create_app(
     resume_interval_seconds: float = DEFAULT_INTERVAL,
 ) -> FastAPI:
     settings = load_settings()
-    require_wired(agent_mode(settings))
+    # Where the agent runs (AGENT_MODE). A bad or incomplete setting stops the start
+    run_here, head_here = runners(settings)
+    diagnose = diagnose or run_here
+    live_head = live_head or head_here
     url = database_url or settings.get("DATABASE_URL") or DEFAULT_URL
     ttl = approval_ttl(
         str(approval_ttl_minutes)

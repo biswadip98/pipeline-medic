@@ -47,7 +47,12 @@ class S3CallLedger(CallLedger):
         try:
             found = self.client.get_object(Bucket=self.bucket, Key=self.key)
         except ClientError as error:
-            if error.response.get("Error", {}).get("Code") in ("NoSuchKey", "404"):
+            code = error.response.get("Error", {}).get("Code")
+            # Without s3:ListBucket (the role has none: least privilege) S3 answers a
+            # missing key with AccessDenied, not NoSuchKey. Treating both as "no ledger
+            # yet" is safe: the first write is If-None-Match, so it cannot replace an
+            # existing ledger, and a role with no write access fails there
+            if code in ("NoSuchKey", "404", "AccessDenied", "403"):
                 return None, ""
             raise
         return found["ETag"], found["Body"].read().decode("utf-8")

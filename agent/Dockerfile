@@ -42,7 +42,9 @@ ENV PATH="/opt/venv/bin:$PATH" \
     TRACING=off \
     SHOPLITE_DIR=/srv/shoplite \
     LLM_PROVIDER=groq \
-    HF_HOME=/app/.cache/hf
+    HF_HOME=/app/.cache/hf \
+    AWS_METADATA_SERVICE_TIMEOUT=5 \
+    AWS_METADATA_SERVICE_NUM_ATTEMPTS=3
 USER agent
 WORKDIR /app
 # The model and the runbook index are made now, so that nothing is downloaded when the

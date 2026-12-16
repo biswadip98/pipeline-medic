@@ -3,7 +3,7 @@
 **Current milestone:** M8 Terraform + AWS AgentCore demo, then destroy
 
 ## First steps
-- M8-3b: the AgentCore runtime in Terraform (runtime role: read the one secret, write `ledger/` and `audit/` only), push the image to ECR, make the backend call it when `AGENT_MODE=agentcore` (mint the read-only token, send the hints), run the real thing once. Put the Groq key into the secret first (command in `infra/terraform/README.md`). Check in M8-3b: how the role's credentials reach the container, request size and timeout limits (D59)
+- M8-3c (after you approve the plan in D60): merge the PR, run the `deploy-agent` workflow and approve it, `terraform apply -var agent_image_digest=<digest>`, set `AGENT_MODE=agentcore` and `AGENTCORE_RUNTIME_ARN` in `.env`, read the first log line (credential source, log group name), run one real diagnosis, then destroy when the demo is over
 - Restart `make api` and `make grafana-down && make grafana` (so Prometheus drops the old 8010 target), then look at the Ops page, Grafana and a "View trace" link with real incidents
 - Look at a real `medic diagnose` trace in Phoenix (`make traces`) with the real model
 - Check the first CI run of the trivy scan on the Phoenix image (D51)
@@ -129,6 +129,10 @@
 - M8-3a Cloud-ready agent container (D59), local only, nothing deployed: `agent/Dockerfile` (ARM64, about 280 MB compressed), `agent/src/agent/runtime/` (`/invocations`, `/ping`, runbook index built into the image, S3 call-cap ledger, GET-only GitHub reader with a read-only token from the request, Groq key from Secrets Manager, egress guard, JSON logs, Phoenix off), `AGENT_MODE=local|agentcore` in the backend (agentcore refused until M8-3b), Bedrock profile not used in the cloud, CI job `agent-image`, `make agent-image / agent-image-scan / agent-smoke`
   - Real run through the container: shoplite PR #24 gave `proposed`, RB-006, 1 model call, no secret in the answer or logs. Trivy clean. 959 Python and 153 frontend tests pass
   - `mem0ai` is now an optional extra of `agent` (`agent[memory]`); `uv.lock` changed
+
+- M8-3b Deploy to AgentCore (D60), **written and planned, not applied**: GitHub environment `aws-demo` (reviewer biswadip98, main only), workflow `deploy-agent` (build, trivy, OIDC, push, prints the digest), `infra/terraform/main/agentcore.tf` (runtime role, runtime pinned to the digest, 1-day log group, MMDSv2 step with `infra/scripts/enable_mmds_v2.py`), egress allowlist tightened to the exact AWS hosts, ledger works without `s3:ListBucket`, backend `AGENT_MODE=agentcore` (`backend/agentcore.py`: read-only token, hints, `InvokeAgentRuntime` with the SSO profile)
+  - Plan: 5 to add, 0 to change, 0 to destroy. Cost: $0 an hour with no session, about $0.05 an hour (at most $0.39) while a session runs, about $0.04 (at most $0.28) per demo day of 20 diagnoses
+  - Unverified until the first deployment: the metadata address and variables, the log group name, whether a new runtime already requires MMDSv2, S3's answer for a missing ledger without list permission
 
 ## Backlog
 - Pre-flight check: test a proposed fix in a sandbox before showing it to the approver; never auto-format after approval (hash binding)
