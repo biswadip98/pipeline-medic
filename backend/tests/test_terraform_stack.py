@@ -79,8 +79,8 @@ def test_github_can_only_be_trusted_from_main_or_the_demo_environment() -> None:
     assert subs
     values = re.findall(r'"([^"]+)"', subs.group(1))
     assert values == [
-        "repo:${var.github_repo}:ref:refs/heads/main",
-        "repo:${var.github_repo}:environment:${var.github_environment}",
+        "${var.github_sub_prefix}:ref:refs/heads/main",
+        "${var.github_sub_prefix}:environment:${var.github_environment}",
     ]
     assert "StringLike" not in code and "*" not in "".join(values)
     assert 'values   = ["sts.amazonaws.com"]' in code
