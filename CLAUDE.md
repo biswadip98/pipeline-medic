@@ -66,6 +66,9 @@ The target platform lives in a separate repo, `shoplite` (D13).
 - No secrets in code, tests, fixtures or logs. Use environment variables; list
   new names in `.env.example` with no real values.
 
+## Git rules
+- Commit messages, PR titles and branch names use Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `ci:`). Never mention recruiters, interviewers, portfolio, showcase, or internal milestone codes (M1–M9) in them.
+
 ## Security rules
 These are not optional. If a task conflicts with one, stop and ask.
 
