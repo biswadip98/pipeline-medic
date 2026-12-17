@@ -4,8 +4,8 @@
 
 ### An AI agent that fixes broken CI/CD pipelines — safely, with human approval.
 
-[![CI](https://github.com/biswadip98/pipeline-medic/actions/workflows/ci.yml/badge.svg)](https://github.com/biswadip98/pipeline-medic/actions/workflows/ci.yml)
-[![Security scans](https://github.com/biswadip98/pipeline-medic/actions/workflows/security.yml/badge.svg)](https://github.com/biswadip98/pipeline-medic/actions/workflows/security.yml)
+[![CI](https://github.com/biswadip98/pipeline-medic/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/biswadip98/pipeline-medic/actions/workflows/ci.yml)
+[![Security scans](https://github.com/biswadip98/pipeline-medic/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/biswadip98/pipeline-medic/actions/workflows/security.yml)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
 ![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
