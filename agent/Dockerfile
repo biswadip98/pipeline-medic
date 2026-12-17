@@ -3,7 +3,7 @@
 #   docker buildx build --platform linux/arm64 -f agent/Dockerfile -t pipeline-medic-agent .
 # Nothing secret goes in: the Groq key is read from Secrets Manager when it starts.
 
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS build
+FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS build
 COPY --from=ghcr.io/astral-sh/uv:0.13.9@sha256:77280f2f771df71f90786c314fe1bbc1e023feac652969bbf139c280babf2eb7 /uv /usr/local/bin/uv
 WORKDIR /src
 # The exact versions in uv.lock, with their hashes, and no mem0 (the backend sends the
@@ -18,7 +18,7 @@ RUN uv export --frozen --package agent --no-dev --no-emit-workspace --format req
  && uv venv /opt/venv \
  && uv pip install --python /opt/venv/bin/python --require-hashes --no-deps --compile-bytecode -r /tmp/requirements.txt
 
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
 # git: the guardrail checks every proposed diff with `git apply --check`.
 # The pinned base has packages with fixed HIGH findings (trivy): OpenSSL, and shadow-utils
 # (login.defs, passwd: CVE-2026-150246). Take the fixed packages. Drop the upgrade when a
