@@ -137,6 +137,8 @@
   - Plan: 5 to add, 0 to change, 0 to destroy. Cost: $0 an hour with no session, about $0.05 an hour (at most $0.39) while a session runs, about $0.04 (at most $0.28) per demo day of 20 diagnoses
   - Unverified until the first deployment: the metadata address and variables, the log group name, whether a new runtime already requires MMDSv2, S3's answer for a missing ledger without list permission
 
+- M9-1 README for recruiters (`README.md`): badges, Mermaid flow, key numbers with their sources, security and OWASP mapping, stack, quick start, AWS summary, roadmap. The screenshots section is commented out: `docs/portfolio/` does not exist yet; add the images there and uncomment it
+
 ## Backlog
 - Pre-flight check: test a proposed fix in a sandbox before showing it to the approver; never auto-format after approval (hash binding)
 
