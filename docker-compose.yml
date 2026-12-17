@@ -71,7 +71,7 @@ services:
 
   grafana:
     # The Ubuntu build: the default Alpine one has 7 more fixable findings (D54)
-    image: grafana/grafana:13.3.3-ubuntu@sha256:6420751db9c50fd5e2a4a9b889094b385f1e9622e0de8c0d3531dc5ca2602da0
+    image: grafana/grafana:13.4.0-ubuntu@sha256:65d9af843625316b85b9cb89aad4c70f12db7238630a1cc7e66a20fc94205855
     profiles: ["metrics"]
     depends_on:
       prometheus:
