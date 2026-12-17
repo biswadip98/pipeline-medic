@@ -70,16 +70,18 @@ flowchart TD
 
 ---
 
-<!--
 ## 📸 Screenshots
 
-Not published yet: docs/portfolio/ does not exist in the repo. When the images are
-added, remove this comment and keep the paths below in step with the real files.
+| 🖥️ Incident page | 🤖 Fix PRs opened by the app |
+|---|---|
+| ![Incident page for PR #28, resolved](docs/portfolio/incident-resolved.png) | ![Closed fix pull requests on shoplite, opened by the GitHub App bot](docs/portfolio/shoplite-fix-prs.png) |
+| PR #28 resolved end to end: root cause, runbook matches and past similar incidents. | Fix PRs on `shoplite`, opened by the app's GitHub bot and merged after green CI. |
 
-| Incident page | Approval | Ops dashboard |
-|---|---|---|
-| ![Incident page](docs/portfolio/incident.png) | ![Approval](docs/portfolio/approval.png) | ![Ops](docs/portfolio/ops.png) |
--->
+| 🚀 Deploy pipeline | 📈 Ops dashboard |
+|---|---|
+| ![deploy-agent workflow run: build, scan, OIDC login, push](docs/portfolio/deploy-agent-run.png) | ![Grafana Ops dashboard: incidents by status, fix and escalation rate, MTTR](docs/portfolio/ops-grafana.png) |
+| `deploy-agent`: build, trivy scan, AWS login by OIDC, push to ECR. | Grafana: incidents by status, fix and escalation rate, MTTR, cost. |
+
 
 ## 📊 Key numbers
 
@@ -237,7 +239,7 @@ Write-ups of the decisions: `docs/DECISIONS.md` (D58 to D61).
 
 **Biswadip Bhattacharjee**
 
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-Connect-0A66C2?logo=linkedin&logoColor=white)](https://www.linkedin.com/in/YOUR-LINKEDIN-HERE)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-Connect-0A66C2?logo=linkedin&logoColor=white)](https://www.linkedin.com/in/biswadipbhattacharjee/)
 [![GitHub](https://img.shields.io/badge/GitHub-biswadip98-181717?logo=github&logoColor=white)](https://github.com/biswadip98)
 
 <sub>Built to show what a careful agentic DevOps system looks like: useful automation, with a human in charge of every change.</sub>

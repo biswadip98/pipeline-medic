@@ -45,3 +45,8 @@ crash.log
 .DS_Store
 .idea/
 .vscode/
+
+# Portfolio folder: only the cleaned images named in the README are tracked. Raw screenshots
+# (browser tabs, account details), the demo video (too big for git) stay local
+docs/portfolio/Screenshot*.png
+docs/portfolio/*.mp4
