@@ -176,6 +176,71 @@ vulnerabilities:
 # SDK that Phoenix ships (`{*****}` where a name is hidden) as a GCP service-account
 # key. It is not a key, and only these files are named: a real secret anywhere else
 # in the image still fails.
+
+# Added 2026-12-17 (D62). Go standard library findings published that day, built into the
+# Prometheus and Grafana binaries and into gosu (pgvector). No patched image exists yet
+# (Prometheus 3.17.0 and Grafana 13.4.0 are the newest). Scoped to those files, not global
+  - id: CVE-2026-97044
+    paths:
+      - bin/prometheus
+      - bin/promtool
+      - usr/share/grafana/bin/grafana
+      - usr/share/grafana/data/plugins-bundled/**
+      - usr/local/bin/gosu
+    statement: local-only image bound to 127.0.0.1, no patched release yet
+    expired_at: 2027-01-10
+  - id: CVE-2026-97047
+    paths:
+      - bin/prometheus
+      - bin/promtool
+      - usr/share/grafana/bin/grafana
+      - usr/share/grafana/data/plugins-bundled/**
+      - usr/local/bin/gosu
+    statement: local-only image bound to 127.0.0.1, no patched release yet
+    expired_at: 2027-01-10
+  - id: CVE-2026-97048
+    paths:
+      - bin/prometheus
+      - bin/promtool
+      - usr/share/grafana/bin/grafana
+      - usr/share/grafana/data/plugins-bundled/**
+      - usr/local/bin/gosu
+    statement: local-only image bound to 127.0.0.1, no patched release yet
+    expired_at: 2027-01-10
+  - id: CVE-2026-97049
+    paths:
+      - bin/prometheus
+      - bin/promtool
+      - usr/share/grafana/bin/grafana
+      - usr/share/grafana/data/plugins-bundled/**
+      - usr/local/bin/gosu
+    statement: local-only image bound to 127.0.0.1, no patched release yet
+    expired_at: 2027-01-10
+  - id: CVE-2026-97050
+    paths:
+      - bin/prometheus
+      - bin/promtool
+      - usr/share/grafana/bin/grafana
+      - usr/share/grafana/data/plugins-bundled/**
+      - usr/local/bin/gosu
+    statement: local-only image bound to 127.0.0.1, no patched release yet
+    expired_at: 2027-01-10
+  - id: CVE-2026-97053
+    paths:
+      - bin/prometheus
+      - bin/promtool
+      - usr/share/grafana/bin/grafana
+      - usr/share/grafana/data/plugins-bundled/**
+      - usr/local/bin/gosu
+    statement: local-only image bound to 127.0.0.1, no patched release yet
+    expired_at: 2027-01-10
+  - id: CVE-2026-150246
+    purls:
+      - pkg:deb/debian/login@4.13%2Bdfsg1-1%2Bdeb12u2
+      - pkg:deb/debian/passwd@4.13%2Bdfsg1-1%2Bdeb12u2
+    statement: local-only image bound to 127.0.0.1, no patched release yet
+    expired_at: 2027-01-10
+
 secrets:
   - id: gcp-service-account
     paths:
