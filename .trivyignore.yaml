@@ -240,6 +240,12 @@ vulnerabilities:
       - pkg:deb/debian/passwd@4.13%2Bdfsg1-1%2Bdeb12u2
     statement: local-only image bound to 127.0.0.1, no patched release yet
     expired_at: 2027-01-10
+  - id: CVE-2026-150246
+    purls:
+      - pkg:deb/ubuntu/login@4.13%2Bdfsg1-4ubuntu3.2
+      - pkg:deb/ubuntu/passwd@4.13%2Bdfsg1-4ubuntu3.2
+    statement: local-only image bound to 127.0.0.1, no patched release yet
+    expired_at: 2027-01-10
 
 secrets:
   - id: gcp-service-account
