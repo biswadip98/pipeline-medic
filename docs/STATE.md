@@ -1,17 +1,15 @@
 # State
 
-**Current milestone:** M8 Terraform + AWS AgentCore demo, then destroy
+**Current milestone:** M8 Terraform + AWS AgentCore demo, then destroy (deployed and tested; teardown pending). M9: README is done, the demo video link is not
 
 ## First steps
-- M8-3b fix: deploy role trust policy now matches GitHub's immutable `sub` (D60); applied. Next: re-run `deploy-agent`.
-- M8-3b applied (D60): runtime READY, `.env` set to `AGENT_MODE=agentcore`. Next: one real incident, then destroy.
-- D61: every escalation has a reason code (local now; cloud after the next `deploy-agent` image) and the dashboard warns before a duplicate incident for the same PR and commit.
-- M8-3c (after you approve the plan in D60): merge the PR, run the `deploy-agent` workflow and approve it, `terraform apply -var agent_image_digest=<digest>`, set `AGENT_MODE=agentcore` and `AGENTCORE_RUNTIME_ARN` in `.env`, read the first log line (credential source, log group name), run one real diagnosis, then destroy when the demo is over
-- Restart `make api` and `make grafana-down && make grafana` (so Prometheus drops the old 8010 target), then look at the Ops page, Grafana and a "View trace" link with real incidents
-- Look at a real `medic diagnose` trace in Phoenix (`make traces`) with the real model
-- Check the first CI run of the trivy scan on the Phoenix image (D51)
-- Read the AgentCore Runtime docs and write the M8 plan (what Terraform creates, cost, how to destroy) before any `terraform apply`
-- Decide where the Postgres + pgvector and mem0 live for the demo
+- Decide the AWS teardown. The AgentCore runtime is still up (READY, image digest `sha256:f4ffafb6…b9d7`, built before the shadow-utils fix of D62). Either `terraform destroy` in `infra/terraform/main` (the ECR image stays; the $5 budget alarm is not in Terraform), or first run `deploy-agent` and apply the new digest. It costs about $0 an hour while no session runs
+- Run one escalating incident on the cloud agent (a PR with no failed CI run) and check the dashboard shows `no_failed_run`, not `unknown`: that proves the reason codes (D61) are in the deployed image. Not yet seen
+- Put the demo video link in the README: upload `docs/portfolio/PipelineMedic Demo.mp4` (515 MB, git-ignored, too big for git) to YouTube first
+- Delete the raw screenshot that shows the AWS account id (`docs/portfolio/Screenshot 2026-12-17 at 8.42.30 AM.png`): it is git-ignored but still on disk
+- Before 2027-01-10: look for Prometheus and pgvector images built with Go 1.26.12 or 1.27.5 (and a fixed Debian 12 shadow-utils), bump the pins, and remove the D62 entries from `.trivyignore.yaml`. The orjson ignore (D56) ends the same day
+- Review the 7 open Dependabot PRs (#37, #43, #47, #49, #50, #52, #59) one at a time (D47). #47 (pgvector 1.0.0) has the same findings as today; #59 moves the agent image to Python 3.15
+- Restart `make api` and `make grafana-down && make grafana`, then look at the Ops page, Grafana and a "View trace" link with real incidents; look at a real `medic diagnose` trace in Phoenix (`make traces`)
 
 ## Done
 - M0 Setup + memory system
@@ -133,15 +131,18 @@
   - Real run through the container: shoplite PR #24 gave `proposed`, RB-006, 1 model call, no secret in the answer or logs. Trivy clean. 959 Python and 153 frontend tests pass
   - `mem0ai` is now an optional extra of `agent` (`agent[memory]`); `uv.lock` changed
 
-- M8-3b Deploy to AgentCore (D60), **written and planned, not applied**: GitHub environment `aws-demo` (reviewer biswadip98, main only), workflow `deploy-agent` (build, trivy, OIDC, push, prints the digest), `infra/terraform/main/agentcore.tf` (runtime role, runtime pinned to the digest, 1-day log group, MMDSv2 step with `infra/scripts/enable_mmds_v2.py`), egress allowlist tightened to the exact AWS hosts, ledger works without `s3:ListBucket`, backend `AGENT_MODE=agentcore` (`backend/agentcore.py`: read-only token, hints, `InvokeAgentRuntime` with the SSO profile)
+- M8-3b Deploy to AgentCore (D60), **applied on 16 Dec 2026**: GitHub environment `aws-demo` (reviewer biswadip98, main only), workflow `deploy-agent` (build, trivy, OIDC, push, prints the digest), `infra/terraform/main/agentcore.tf` (runtime role, runtime pinned to the digest, 1-day log group, MMDSv2 step with `infra/scripts/enable_mmds_v2.py`), egress allowlist tightened to the exact AWS hosts, ledger works without `s3:ListBucket`, backend `AGENT_MODE=agentcore` (`backend/agentcore.py`: read-only token, hints, `InvokeAgentRuntime` with the SSO profile)
   - Plan: 5 to add, 0 to change, 0 to destroy. Cost: $0 an hour with no session, about $0.05 an hour (at most $0.39) while a session runs, about $0.04 (at most $0.28) per demo day of 20 diagnoses
-  - Unverified until the first deployment: the metadata address and variables, the log group name, whether a new runtime already requires MMDSv2, S3's answer for a missing ledger without list permission
+  - First deployment findings: the OIDC trust had to use GitHub's immutable subject (the first `deploy-agent` run failed on it; fixed); MMDSv2 is already on for a new runtime; boto3 gets the role's keys by itself (`credentials: iam-role`); the service creates the log group itself, so Terraform imported it (1-day retention, managed); a missing ledger worked on the first call (the exact S3 answer, `AccessDenied` or `NoSuchKey`, was not logged); PR #28 was diagnosed on the cloud agent three times (`proposed` twice, then `escalated` because the PR had no failed CI run left, not the call cap)
 
-- M9-1 README for recruiters (`README.md`): badges, Mermaid flow, key numbers with their sources, security and OWASP mapping, stack, quick start, AWS summary, roadmap. The screenshots section is commented out: `docs/portfolio/` does not exist yet; add the images there and uncomment it
+- Reason codes and duplicate warning (D61): every run without a fix stores a code (`no_failed_run`, `no_match`, `flaky`, `cap`, `model_error`, `model_escalated`, `guardrail`, `evidence_error`, `search_error`, `agent_failed`, `unknown`) on the incident and the proposal, shown in the incident list and the Root Cause box, local and cloud; the report form warns before a second incident for the same PR and commit (`GET /pull-requests/{pr}/incidents`). The cloud runtime now runs image `git-5404d8a` with these (digest `f4ffafb6…`, runtime version 2); a real cloud escalation showing a code was not seen yet
+- Image scans fixed (D62, 17 Dec): the agent image takes the fixed `login.defs` and `passwd` (CVE-2026-150246); Grafana is 13.4.0; six Go standard library CVEs and one OS CVE in the local-only Prometheus, Grafana and pgvector images are accepted until 2027-01-10, scoped to the files that carry them. All checks on `main` are green
+- Git rules in `CLAUDE.md`: commit messages, PR titles and branch names use Conventional Commits and carry no milestone codes
+- M9-1 README (`README.md`): badges, Mermaid flow, key numbers with their sources, four screenshots (`docs/portfolio/`), security and OWASP mapping, stack, quick start, AWS summary, roadmap, LinkedIn link. Raw screenshots and the demo video stay local (git-ignored). The video link is not added yet
 
 ## Backlog
 - Pre-flight check: test a proposed fix in a sandbox before showing it to the approver; never auto-format after approval (hash binding)
 
 ## Next
-- M9 Showcase: README, diagram, demo video
+- M9 Showcase: the demo video link (README, diagram and screenshots are in)
 - v2 Kubernetes failures skill pack
