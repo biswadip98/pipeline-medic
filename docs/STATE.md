@@ -1,10 +1,10 @@
 # State
 
-**Current milestone:** M8 Terraform + AWS AgentCore demo, then destroy (deployed and tested; teardown pending). M9: README is done, the demo video link is not
+**Current milestone:** M8 Terraform + AWS AgentCore demo, then destroy (deployed, tested and torn down on 18 Dec 2026). M9: README is done, the demo video link is not
 
 ## First steps
-- Decide the AWS teardown. The AgentCore runtime is still up (READY, image digest `sha256:f4ffafb6…b9d7`, built before the shadow-utils fix of D62). Either `terraform destroy` in `infra/terraform/main` (the ECR image stays; the $5 budget alarm is not in Terraform), or first run `deploy-agent` and apply the new digest. It costs about $0 an hour while no session runs
-- Run one escalating incident on the cloud agent (a PR with no failed CI run) and check the dashboard shows `no_failed_run`, not `unknown`: that proves the reason codes (D61) are in the deployed image. Not yet seen
+- AWS is down (M8-4, 18 Dec 2026): the `main` stack is destroyed, `.env` has `AGENT_MODE=local`. To bring it back, follow `docs/REDEPLOY.md`. The `bootstrap` state bucket and the $5 budget alarm remain
+- When AWS is rebuilt: run one escalating incident on the cloud agent (a PR with no failed CI run) and check the dashboard shows `no_failed_run`, not `unknown`: that proves the reason codes (D61) are in the deployed image. Not yet seen
 - Put the demo video link in the README: upload `docs/portfolio/PipelineMedic Demo.mp4` (515 MB, git-ignored, too big for git) to YouTube first
 - Delete the raw screenshot that shows the AWS account id (`docs/portfolio/Screenshot 2026-12-17 at 8.42.30 AM.png`): it is git-ignored but still on disk
 - Before 2027-01-10: look for Prometheus and pgvector images built with Go 1.26.12 or 1.27.5 (and a fixed Debian 12 shadow-utils), bump the pins, and remove the D62 entries from `.trivyignore.yaml`. The orjson ignore (D56) ends the same day
@@ -122,8 +122,8 @@
 - Security checks on `main` fixed (D56): Prometheus 3.17.0; orjson findings accepted until 2027-01-10 in `.pip-audit-ignore.yaml` (no fixed release exists, we never call it). Re-check orjson before that date
 
 - M8-2 Terraform foundation (D58, `infra/terraform/`): state bucket stack and main stack (GitHub OIDC role, ECR, runtime bucket, empty Groq secret), CI job `terraform`, `make tf-check` and `make tf-scan`
-  - **Applied by hand on 15 Dec 2026** (M8-2b), with the SSO profile `pipeline-medic`, account 710668640998, us-east-1. Bootstrap 7 resources, main 12, nothing changed or destroyed. About $0.40 a month idle, about $0 after destroy
-  - Live: state bucket `pipeline-medic-tfstate-710668640998`, runtime bucket `pipeline-medic-runtime-710668640998`, ECR `710668640998.dkr.ecr.us-east-1.amazonaws.com/pipeline-medic`, role `arn:aws:iam::710668640998:role/pipeline-medic-github-deploy`, secret `pipeline-medic/groq-api-key` (empty until you fill it)
+  - **Applied by hand on 15 Dec 2026** (M8-2b), with the SSO profile `pipeline-medic`, account <account-id>, us-east-1. Bootstrap 7 resources, main 12, nothing changed or destroyed. About $0.40 a month idle, about $0 after destroy
+  - Live: state bucket `pipeline-medic-tfstate-<account-id>`, runtime bucket `pipeline-medic-runtime-<account-id>`, ECR `<account-id>.dkr.ecr.us-east-1.amazonaws.com/pipeline-medic`, role `arn:aws:iam::<account-id>:role/pipeline-medic-github-deploy`, secret `pipeline-medic/groq-api-key` (empty until you fill it)
   - The bootstrap state is a local git-ignored file; a copy is in `~/pipeline-medic-tfstate-backup/`. Main state is in S3 (lock file, no DynamoDB)
   - A $5 budget alarm already exists in AWS (created by hand on 11 Dec 2026, not in Terraform)
 
@@ -135,6 +135,7 @@
   - Plan: 5 to add, 0 to change, 0 to destroy. Cost: $0 an hour with no session, about $0.05 an hour (at most $0.39) while a session runs, about $0.04 (at most $0.28) per demo day of 20 diagnoses
   - First deployment findings: the OIDC trust had to use GitHub's immutable subject (the first `deploy-agent` run failed on it; fixed); MMDSv2 is already on for a new runtime; boto3 gets the role's keys by itself (`credentials: iam-role`); the service creates the log group itself, so Terraform imported it (1-day retention, managed); a missing ledger worked on the first call (the exact S3 answer, `AccessDenied` or `NoSuchKey`, was not logged); PR #28 was diagnosed on the cloud agent three times (`proposed` twice, then `escalated` because the PR had no failed CI run left, not the call cap)
 
+- M8-4 teardown (18 Dec 2026): `terraform destroy` in `infra/terraform/main` from a saved plan, 0 added, 0 changed, 17 destroyed (runtime, role, OIDC provider and deploy role, ECR repository and images, runtime bucket, secret, log group). Checked afterwards: no runtimes, no repositories, empty state. The `bootstrap` state bucket was not touched. A copy of the runtime bucket (only the cap ledger; no audit log had been written) is in `~/pipeline-medic-backups/audit-20261218/`, outside the repo. `.env`: `AGENT_MODE=local`. `deploy-agent` is manual-only, so it makes no red runs while AWS is down. Rebuild steps: `docs/REDEPLOY.md`
 - Reason codes and duplicate warning (D61): every run without a fix stores a code (`no_failed_run`, `no_match`, `flaky`, `cap`, `model_error`, `model_escalated`, `guardrail`, `evidence_error`, `search_error`, `agent_failed`, `unknown`) on the incident and the proposal, shown in the incident list and the Root Cause box, local and cloud; the report form warns before a second incident for the same PR and commit (`GET /pull-requests/{pr}/incidents`). The cloud runtime now runs image `git-5404d8a` with these (digest `f4ffafb6…`, runtime version 2); a real cloud escalation showing a code was not seen yet
 - Image scans fixed (D62, 17 Dec): the agent image takes the fixed `login.defs` and `passwd` (CVE-2026-150246); Grafana is 13.4.0; six Go standard library CVEs and one OS CVE in the local-only Prometheus, Grafana and pgvector images are accepted until 2027-01-10, scoped to the files that carry them. All checks on `main` are green
 - Git rules in `CLAUDE.md`: commit messages, PR titles and branch names use Conventional Commits and carry no milestone codes
